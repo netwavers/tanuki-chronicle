@@ -5,12 +5,15 @@ Command-line interface for TANUKI Chronicle.
 from __future__ import annotations
 import argparse
 import json
+from pathlib import Path
 import sys
 from typing import Optional
 
 from .cas import CASStore
+from .exporter import export_standalone_html
 from .logger import ChronicleLogger
 from .models import EventType, EventStatus
+from .server import start_dashboard_server
 from .storage import get_storage
 from .trace import TraceAnalyzer
 
@@ -35,6 +38,11 @@ def main() -> None:
         "--db-path",
         default=".chronicle/chronicle.db",
         help="SQLite database path (default: .chronicle/chronicle.db)",
+    )
+    parser.add_argument(
+        "--cas-dir",
+        default=".chronicle/artifacts",
+        help="CAS storage directory (default: .chronicle/artifacts)",
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Sub-commands")
@@ -70,6 +78,17 @@ def main() -> None:
     verify_parser = subparsers.add_parser("verify", help="Verify trace integrity and DAG validity")
     verify_parser.add_argument("run_id", help="Run ID")
 
+    # dashboard command
+    dash_parser = subparsers.add_parser("dashboard", help="Start World Tree interactive Web Dashboard")
+    dash_parser.add_argument("--host", default="127.0.0.1", help="Server host (default: 127.0.0.1)")
+    dash_parser.add_argument("--port", type=int, default=8080, help="Server port (default: 8080)")
+    dash_parser.add_argument("--open", action="store_true", help="Open browser automatically")
+
+    # export-html command
+    export_parser = subparsers.add_parser("export-html", help="Export standalone self-contained HTML dashboard")
+    export_parser.add_argument("run_id", help="Run ID to export")
+    export_parser.add_argument("--output", "-o", help="Output HTML file path (default: <run_id>_dashboard.html)")
+
     args = parser.parse_args()
 
     if not args.command:
@@ -81,6 +100,7 @@ def main() -> None:
         runs_dir=args.runs_dir,
         db_path=args.db_path,
     )
+    cas = CASStore(base_dir=args.cas_dir) if Path(args.cas_dir).exists() else None
 
     try:
         if args.command == "runs":
@@ -118,6 +138,7 @@ def main() -> None:
                 agent_id=args.agent_id,
                 agent_name=args.agent_name,
                 storage=storage,
+                cas=cas,
             )
             ev = logger.record_event(
                 event_type=args.event_type,
@@ -143,6 +164,31 @@ def main() -> None:
             leaves = analyzer.get_leaves()
             print(f"Roots: {len(roots)}, Leaves: {len(leaves)}")
             print("Status: VALID")
+
+        elif args.command == "dashboard":
+            server = start_dashboard_server(
+                storage=storage,
+                cas=cas,
+                host=args.host,
+                port=args.port,
+                open_browser=args.open,
+            )
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                print("\nStopping World Tree Dashboard...")
+            finally:
+                server.server_close()
+
+        elif args.command == "export-html":
+            out_file = args.output or f"{args.run_id}_dashboard.html"
+            print(f"Exporting standalone HTML dashboard for run '{args.run_id}' -> {out_file}...")
+            export_standalone_html(
+                trace_or_storage=storage,
+                run_id=args.run_id,
+                output_path=out_file,
+            )
+            print(f"Export completed successfully: {out_file}")
 
     finally:
         storage.close()

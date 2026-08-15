@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TANUKI Chronicle - 世界樹 Web ダッシュボード (World Tree UI)</title>
+  <meta name="description" content="知識と仮説の世界樹システム (TANUKI Chronicle) - インタラクティブな実行トレースDAG・Merkle成果物系譜ビジュアライザ">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="theme-dark">
+  <div id="app" class="app-container">
+    <!-- Header Navigation -->
+    <header class="app-header" id="app-header">
+      <div class="header-left">
+        <div class="brand">
+          <div class="brand-icon">🌲</div>
+          <div class="brand-text">
+            <div class="brand-title">TANUKI Chronicle</div>
+            <div class="brand-subtitle">World Tree Dashboard <span class="badge badge-version">v0.1</span></div>
+          </div>
+        </div>
+
+        <div class="run-selector-container">
+          <label for="run-select" class="selector-label">Run ID:</label>
+          <div class="select-wrapper">
+            <select id="run-select" class="run-select" aria-label="Select Execution Run">
+              <option value="" disabled>Loading runs...</option>
+            </select>
+          </div>
+          <button id="btn-refresh" class="btn btn-icon" title="最新データを再取得 (Refresh)">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          </button>
+          <div class="live-toggle-wrapper">
+            <label class="toggle-switch" title="リアルタイム自動更新 (Live Polling)">
+              <input type="checkbox" id="toggle-live-polling">
+              <span class="toggle-slider"></span>
+            </label>
+            <span class="live-label" id="live-indicator"><span class="pulse-dot"></span> LIVE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-center">
+        <!-- Quick Stats Pill -->
+        <div class="stats-pills" id="header-stats">
+          <div class="stat-pill" id="stat-events-pill" title="総イベント数">
+            <span class="stat-label">Events:</span>
+            <span class="stat-value" id="stat-events-count">-</span>
+          </div>
+          <div class="stat-pill" id="stat-stages-pill" title="実行ステージ数">
+            <span class="stat-label">Stages:</span>
+            <span class="stat-value" id="stat-stages-count">-</span>
+          </div>
+          <div class="stat-pill" id="stat-artifacts-pill" title="生成成果物数 (CAS)">
+            <span class="stat-label">Artifacts:</span>
+            <span class="stat-value" id="stat-artifacts-count">-</span>
+          </div>
+          <div class="stat-pill stat-status" id="stat-status-pill" title="実行ステータス">
+            <span class="status-dot"></span>
+            <span class="stat-value" id="stat-status-text">Ready</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="toolbar-group">
+          <!-- View orientation toggle -->
+          <button id="btn-layout-toggle" class="btn btn-secondary btn-sm" title="レイアウト方向切り替え (Vertical / Horizontal)">
+            <svg class="icon" viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M3 5v14h18V5H3zm16 6H5V7h14v4zm0 6H5v-4h14v4z"/></svg>
+            <span class="btn-text" id="layout-direction-label">縦向き (TB)</span>
+          </button>
+
+          <!-- Export dropdown -->
+          <div class="dropdown-wrapper">
+            <button id="btn-export-menu" class="btn btn-secondary btn-sm" title="エクスポートメニュー">
+              <svg class="icon" viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+              <span>Export</span>
+            </button>
+            <div class="dropdown-menu" id="export-dropdown">
+              <button class="dropdown-item" id="btn-export-standalone-html">
+                <span class="item-icon">📄</span> 単一HTMLファイル保存
+              </button>
+              <button class="dropdown-item" id="btn-export-mermaid">
+                <span class="item-icon">📊</span> Mermaid DAG コピー
+              </button>
+              <button class="dropdown-item" id="btn-export-markdown">
+                <span class="item-icon">📝</span> Markdown レポート コピー
+              </button>
+              <button class="dropdown-item" id="btn-export-json">
+                <span class="item-icon">💾</span> Raw JSON トレース保存
+              </button>
+            </div>
+          </div>
+
+          <!-- Import / Demo button -->
+          <button id="btn-open-import" class="btn btn-secondary btn-sm" title="JSONLトレース読込 / デモデータ表示">
+            <svg class="icon" viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+            <span>Import / Demo</span>
+          </button>
+
+          <!-- Timeline Toggle -->
+          <button id="btn-toggle-timeline" class="btn btn-secondary btn-sm active" title="タイムライン表示切替">
+            <svg class="icon" viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg>
+            <span>Timeline</span>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button id="btn-theme-toggle" class="btn btn-icon" title="テーマ切り替え (Dark / Light)">
+            <svg class="icon icon-moon" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 3a9 9 0 109 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 01-4.4 2.26 5.403 5.403 0 01-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Active Lineage Banner (visible when lineage trace mode is active) -->
+    <div id="lineage-banner" class="lineage-banner hidden">
+      <div class="lineage-banner-content">
+        <div class="lineage-badge">🌿 成果物系譜トレーサー (Artifact Lineage Mode)</div>
+        <div class="lineage-target-info">
+          対象成果物: <strong id="lineage-target-name">-</strong>
+          <span class="cas-hash-tag" id="lineage-target-hash">-</span>
+        </div>
+        <div class="lineage-stats">
+          祖先イベント: <span id="lineage-ancestor-count">0</span> 件 | 先行成果物: <span id="lineage-parent-art-count">0</span> 件
+        </div>
+      </div>
+      <div class="lineage-banner-actions">
+        <button id="btn-export-lineage" class="btn btn-sm btn-primary">系譜レポート出力</button>
+        <button id="btn-clear-lineage" class="btn btn-sm btn-secondary" title="系譜ハイライト解除">✕ 閉じる</button>
+      </div>
+    </div>
+
+    <!-- Main Workspace Area (Graph Canvas + Inspector Drawer) -->
+    <main class="main-workspace" id="main-workspace">
+      <!-- Left / Center: Interactive World Tree Canvas Area -->
+      <section class="canvas-section" id="canvas-section">
+        <!-- Floating Canvas Controls -->
+        <div class="canvas-controls-floating">
+          <!-- Search Box -->
+          <div class="canvas-search-box">
+            <svg class="icon search-icon" viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input type="text" id="graph-search-input" placeholder="ノード・ツール・エージェント検索..." autocomplete="off">
+            <span class="search-counter hidden" id="search-counter">0/0</span>
+            <button id="btn-search-prev" class="btn-search-nav hidden" title="前の一致">▲</button>
+            <button id="btn-search-next" class="btn-search-nav hidden" title="次の一致">▼</button>
+            <button id="btn-search-clear" class="btn-search-clear hidden" title="クリア">✕</button>
+          </div>
+
+          <!-- Filter Pills -->
+          <div class="canvas-filter-bar">
+            <div class="filter-dropdown-wrapper">
+              <button class="btn btn-filter" id="btn-filter-stage">
+                <span>Stage: <strong id="filter-stage-label">All</strong></span>
+                <span class="caret">▼</span>
+              </button>
+              <div class="filter-menu" id="stage-filter-menu">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <div class="filter-dropdown-wrapper">
+              <button class="btn btn-filter" id="btn-filter-agent">
+                <span>Agent: <strong id="filter-agent-label">All</strong></span>
+                <span class="caret">▼</span>
+              </button>
+              <div class="filter-menu" id="agent-filter-menu">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <div class="filter-dropdown-wrapper">
+              <button class="btn btn-filter" id="btn-filter-type">
+                <span>Type: <strong id="filter-type-label">All</strong></span>
+                <span class="caret">▼</span>
+              </button>
+              <div class="filter-menu" id="type-filter-menu">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <div class="filter-dropdown-wrapper">
+              <button class="btn btn-filter" id="btn-filter-status">
+                <span>Status: <strong id="filter-status-label">All</strong></span>
+                <span class="caret">▼</span>
+              </button>
+              <div class="filter-menu" id="status-filter-menu">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <button id="btn-reset-filters" class="btn btn-filter-reset hidden" title="全フィルター解除">
+              ✕ リセット
+            </button>
+          </div>
+
+          <!-- Zoom / Navigation Controls -->
+          <div class="zoom-controls">
+            <button id="btn-zoom-in" class="btn-control" title="ズームイン (+)">
+              <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </button>
+            <button id="btn-zoom-out" class="btn-control" title="ズームアウト (-)">
+              <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 13H5v-2h14v2z"/></svg>
+            </button>
+            <button id="btn-zoom-fit" class="btn-control" title="画面に合わせる (Fit to View)">
+              <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M15 3l2.3 2.3-2.89 2.87 1.42 1.42L18.7 6.7 21 9V3h-6zM3 9l2.3-2.3 2.87 2.89 1.42-1.42L6.7 5.3 9 3H3v6zm6 12l-2.3-2.3 2.89-2.87-1.42-1.42L5.3 17.3 3 15v6h6zm12-6l-2.3 2.3-2.87-2.89-1.42 1.42 2.89 2.87L15 21h6v-6z"/></svg>
+            </button>
+            <button id="btn-zoom-reset" class="btn-control" title="100%表示にリセット (Reset 1:1)">
+              <span class="zoom-level-text" id="zoom-level-indicator">100%</span>
+            </button>
+            <button id="btn-toggle-minimap" class="btn-control active" title="ミニマップ表示切替">
+              <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Interactive SVG / Canvas Viewport -->
+        <div class="graph-viewport-container" id="graph-viewport-container">
+          <svg id="world-tree-svg" class="world-tree-svg" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <!-- Arrow marker for causal DAG edges -->
+              <marker id="arrow-causal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--edge-causal-color)" />
+              </marker>
+              <!-- Arrow marker for artifact lineage dataflow edges -->
+              <marker id="arrow-artifact" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--color-emerald)" />
+              </marker>
+              <!-- Arrow marker for active lineage highlight -->
+              <marker id="arrow-lineage-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--color-cyan)" />
+              </marker>
+              <!-- Filter for glowing nodes/paths -->
+              <filter id="glow-cyan" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="glow-emerald" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Background Grid -->
+            <g id="svg-grid-layer" class="svg-grid-layer"></g>
+
+            <!-- Transformable Content Group -->
+            <g id="svg-transform-group" class="svg-transform-group">
+              <!-- Stage Swimlane Backgrounds -->
+              <g id="svg-stages-layer" class="svg-stages-layer"></g>
+              <!-- Edges Layer (Lines, Bezier curves) -->
+              <g id="svg-edges-layer" class="svg-edges-layer"></g>
+              <!-- Nodes Layer (Interactive Cards, Badges, Icons) -->
+              <g id="svg-nodes-layer" class="svg-nodes-layer"></g>
+            </g>
+          </svg>
+
+          <!-- Graph Tooltip Hover Popup -->
+          <div id="graph-tooltip" class="graph-tooltip hidden">
+            <div class="tooltip-header">
+              <span class="tooltip-type-badge" id="tt-type">Event</span>
+              <span class="tooltip-status-badge" id="tt-status">Success</span>
+            </div>
+            <div class="tooltip-title" id="tt-title">Event Title</div>
+            <div class="tooltip-details" id="tt-details"></div>
+          </div>
+
+          <!-- Minimap Floating Card -->
+          <div id="minimap-container" class="minimap-container">
+            <div class="minimap-header">
+              <span class="minimap-title">世界樹ミニマップ</span>
+            </div>
+            <div class="minimap-body">
+              <svg id="minimap-svg" class="minimap-svg"></svg>
+              <div id="minimap-viewport-indicator" class="minimap-viewport-indicator"></div>
+            </div>
+          </div>
+
+          <!-- Empty / Loading State Overlay -->
+          <div id="canvas-overlay-state" class="canvas-overlay-state hidden">
+            <div class="state-card" id="state-card-content">
+              <div class="spinner"></div>
+              <div class="state-title">Loading World Tree DAG...</div>
+              <div class="state-description">トレースデータを解析し、有向非巡回グラフを構築しています</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Detailed Inspector Side Drawer -->
+      <aside class="inspector-drawer" id="inspector-drawer">
+        <div class="inspector-header">
+          <div class="inspector-title-group">
+            <span class="inspector-icon" id="ins-type-icon">🔍</span>
+            <div class="inspector-titles">
+              <div class="inspector-title" id="ins-title">ノード詳細インスペクタ</div>
+              <div class="inspector-subtitle" id="ins-subtitle">ノードを選択して詳細情報を表示</div>
+            </div>
+          </div>
+          <div class="inspector-header-actions">
+            <button id="btn-close-inspector" class="btn btn-icon btn-sm" title="インスペクタを閉じる">✕</button>
+          </div>
+        </div>
+
+        <!-- Inspector Tabs -->
+        <div class="inspector-tabs">
+          <button class="tab-btn active" data-tab="tab-overview">概要 (Overview)</button>
+          <button class="tab-btn" data-tab="tab-tool-io">Tool & I/O</button>
+          <button class="tab-btn" data-tab="tab-hypothesis">仮説 & 世界樹</button>
+          <button class="tab-btn" data-tab="tab-artifact-cas">成果物 (CAS)</button>
+        </div>
+
+        <!-- Inspector Tab Panes -->
+        <div class="inspector-body">
+          <!-- Tab 1: Overview -->
+          <div class="tab-pane active" id="tab-overview">
+            <div class="ins-section">
+              <div class="section-heading">基本メタデータ</div>
+              <div class="key-value-grid">
+                <div class="kv-item">
+                  <span class="kv-key">Event ID:</span>
+                  <span class="kv-val code-val" id="ins-event-id">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Event Type:</span>
+                  <span class="kv-val" id="ins-event-type">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Stage ID:</span>
+                  <span class="kv-val" id="ins-stage-id">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Executing Agent:</span>
+                  <span class="kv-val" id="ins-agent-name">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Agent UUID:</span>
+                  <span class="kv-val code-val" id="ins-agent-id">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Status:</span>
+                  <span class="kv-val" id="ins-status-badge">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Timestamp (UTC):</span>
+                  <span class="kv-val" id="ins-timestamp">-</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-key">Relative Time:</span>
+                  <span class="kv-val" id="ins-rel-time">-</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Preceding / Consequent DAG Links -->
+            <div class="ins-section">
+              <div class="section-heading">因果関係リンク (Causal Links)</div>
+              <div class="links-block">
+                <div class="link-label">先行イベント (Parents / Antecedents):</div>
+                <div class="chip-container" id="ins-parents-list">
+                  <span class="empty-text">なし (Root Node)</span>
+                </div>
+              </div>
+              <div class="links-block mt-2">
+                <div class="link-label">後続イベント (Children / Consequents):</div>
+                <div class="chip-container" id="ins-children-list">
+                  <span class="empty-text">なし (Leaf Node)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Domain Metadata -->
+            <div class="ins-section">
+              <div class="section-heading">カスタムメタデータ (Metadata)</div>
+              <pre class="json-box" id="ins-custom-metadata">{}</pre>
+            </div>
+          </div>
+
+          <!-- Tab 2: Tool & I/O Payload -->
+          <div class="tab-pane" id="tab-tool-io">
+            <div id="ins-tool-container">
+              <div class="ins-section">
+                <div class="section-heading">ツール呼出概要</div>
+                <div class="key-value-grid">
+                  <div class="kv-item">
+                    <span class="kv-key">Tool Name:</span>
+                    <span class="kv-val code-val" id="ins-tool-name">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">Duration (Latency):</span>
+                    <span class="kv-val" id="ins-tool-duration">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">Call ID:</span>
+                    <span class="kv-val code-val" id="ins-tool-call-id">-</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tool Arguments -->
+              <div class="ins-section">
+                <div class="section-header-flex">
+                  <div class="section-heading">引数 (Arguments)</div>
+                  <button class="btn btn-xs btn-secondary" id="btn-copy-args">コピー</button>
+                </div>
+                <pre class="json-box" id="ins-tool-arguments">{}</pre>
+              </div>
+
+              <!-- Tool Result Summary -->
+              <div class="ins-section">
+                <div class="section-header-flex">
+                  <div class="section-heading">実行結果サマリー (Result Summary)</div>
+                  <button class="btn btn-xs btn-secondary" id="btn-copy-result">コピー</button>
+                </div>
+                <div class="result-box" id="ins-tool-result">-</div>
+              </div>
+
+              <!-- Error Box if Failed -->
+              <div class="ins-section hidden" id="ins-tool-error-section">
+                <div class="section-heading text-danger">エラー情報 (Captured Error)</div>
+                <pre class="error-box" id="ins-tool-error">-</pre>
+              </div>
+            </div>
+            <div id="ins-no-tool-msg" class="empty-tab-message hidden">
+              このイベントにはツール呼出ペイロードが含まれていません。
+            </div>
+          </div>
+
+          <!-- Tab 3: Hypothesis & World Tree -->
+          <div class="tab-pane" id="tab-hypothesis">
+            <div id="ins-hypothesis-container">
+              <div class="ins-section">
+                <div class="section-heading">世界樹分岐コンテキスト (World Tree Context)</div>
+                <div class="key-value-grid">
+                  <div class="kv-item">
+                    <span class="kv-key">Branch ID:</span>
+                    <span class="kv-val code-val" id="ins-wt-branch">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">Hypothesis ID:</span>
+                    <span class="kv-val code-val" id="ins-wt-hypo">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">Commit Hash:</span>
+                    <span class="kv-val code-val" id="ins-wt-commit">-</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Falsification / Failure Knowledge Note -->
+              <div class="ins-section" id="ins-wt-falsification-section">
+                <div class="section-heading">反証・棄却理由 / 失敗知識 (Falsification Note)</div>
+                <div class="falsification-box" id="ins-wt-falsification">
+                  反証ノートは記録されていません。
+                </div>
+              </div>
+
+              <!-- Parent Commits -->
+              <div class="ins-section">
+                <div class="section-heading">先行コミットハッシュ (Parent Commits)</div>
+                <div class="chip-container" id="ins-wt-parent-commits">
+                  <span class="empty-text">なし</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Artifact (CAS) & Lineage -->
+          <div class="tab-pane" id="tab-artifact-cas">
+            <div id="ins-artifact-container">
+              <div class="ins-section">
+                <div class="section-heading">成果物情報 (CAS Object)</div>
+                <div class="key-value-grid">
+                  <div class="kv-item">
+                    <span class="kv-key">Artifact Name:</span>
+                    <span class="kv-val font-semibold" id="ins-art-name">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">MIME Type:</span>
+                    <span class="kv-val" id="ins-art-mime">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">CAS Hash:</span>
+                    <span class="kv-val code-val text-xs" id="ins-art-hash">-</span>
+                  </div>
+                  <div class="kv-item">
+                    <span class="kv-key">Size:</span>
+                    <span class="kv-val" id="ins-art-size">-</span>
+                  </div>
+                </div>
+
+                <!-- Lineage Action Button -->
+                <div class="mt-3">
+                  <button id="btn-trace-this-artifact" class="btn btn-primary btn-block">
+                    🌿 この成果物の系譜をトレース (Trace Lineage)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Ancestor & Derived Artifacts list -->
+              <div class="ins-section">
+                <div class="section-heading">派生元 / 派生先成果物</div>
+                <div class="links-block">
+                  <div class="link-label">入力情報源 (Input Artifacts):</div>
+                  <div class="chip-container" id="ins-art-inputs">
+                    <span class="empty-text">なし (Root Artifact)</span>
+                  </div>
+                </div>
+                <div class="links-block mt-2">
+                  <div class="link-label">出力成果物 (Output Artifacts):</div>
+                  <div class="chip-container" id="ins-art-outputs">
+                    <span class="empty-text">なし</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CAS Content Preview -->
+              <div class="ins-section">
+                <div class="section-header-flex">
+                  <div class="section-heading">成果物プレビュー (CAS Preview)</div>
+                  <div class="preview-actions">
+                    <button class="btn btn-xs btn-secondary" id="btn-copy-artifact-content">コピー</button>
+                    <button class="btn btn-xs btn-secondary" id="btn-download-artifact">ダウンロード</button>
+                  </div>
+                </div>
+                <div class="artifact-content-viewer" id="ins-art-content-viewer">
+                  <pre class="code-view" id="ins-art-content-code">成果物データを選択してください</pre>
+                </div>
+              </div>
+            </div>
+            <div id="ins-no-art-msg" class="empty-tab-message hidden">
+              このイベントには成果物（Artifact）の生成・消費情報が関連付けられていません。
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Timeline & Event Stream Panel (Collapsible) -->
+    <footer class="timeline-panel" id="timeline-panel">
+      <div class="timeline-header">
+        <div class="timeline-header-left">
+          <span class="timeline-icon">⏱️</span>
+          <span class="timeline-title">実行タイムライン & イベントストリーム</span>
+          <span class="timeline-event-count" id="timeline-count">(0 events)</span>
+        </div>
+
+        <div class="timeline-header-center">
+          <div class="stage-pills-bar" id="timeline-stage-pills">
+            <!-- Stage filter chips populated dynamically -->
+          </div>
+        </div>
+
+        <div class="timeline-header-right">
+          <button id="btn-collapse-timeline" class="btn btn-icon btn-xs" title="タイムラインを折りたたむ">
+            <svg class="icon" viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="timeline-body" id="timeline-body">
+        <div class="timeline-track" id="timeline-track">
+          <!-- Dynamically populated event cards in chronological sequence -->
+        </div>
+      </div>
+    </footer>
+
+    <!-- Import / Demo Modal -->
+    <div id="import-modal" class="modal-backdrop hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <div class="modal-title">📂 トレースのインポート & デモデータ</div>
+          <button class="btn-close-modal" id="btn-close-import-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-section">
+            <h4>1. プリセットデモシナリオ</h4>
+            <p class="section-desc">マルチエージェントによる要求分析、仮説分岐、失敗知識の獲得、成果物生成と自動承認の完全な世界樹トレースを体験できます。</p>
+            <div class="demo-options">
+              <button class="btn btn-primary" id="btn-load-demo-complex">
+                🌲 SeaCafe フルパイプライン (3ステージ・3エージェント・CAS成果物系譜)
+              </button>
+              <button class="btn btn-secondary mt-2" id="btn-load-demo-hypothesis">
+                🌿 仮説分岐 & 反証（Falsification Recovery）シナリオ
+              </button>
+            </div>
+          </div>
+
+          <div class="modal-section mt-4">
+            <h4>2. ローカル JSONL ファイルの読込 (Drag & Drop)</h4>
+            <p class="section-desc">`.chronicle/runs/<run_id>/events.jsonl` やエクスポートしたトレースファイルをドラッグ＆ドロップして即座に可視化できます。</p>
+            <div class="drop-zone" id="file-drop-zone">
+              <div class="drop-zone-icon">📥</div>
+              <div class="drop-zone-text">ここに .jsonl または .json ファイルをドロップ</div>
+              <div class="drop-zone-sub">またはファイルを選択</div>
+              <input type="file" id="file-input" accept=".jsonl,.json" class="file-input-hidden">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="export-modal" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-header">
+          <div class="modal-title" id="export-modal-title">📄 トレースエクスポート</div>
+          <button class="btn-close-modal" id="btn-close-export-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="export-preview-header">
+            <span id="export-format-badge" class="badge badge-primary">Mermaid DAG</span>
+            <button class="btn btn-sm btn-primary" id="btn-copy-export-text">クリップボードにコピー</button>
+          </div>
+          <textarea id="export-text-area" class="export-textarea" readonly></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

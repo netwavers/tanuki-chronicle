@@ -29,6 +29,8 @@ from .logger import (
     set_current_logger,
 )
 from .trace import TraceAnalyzer
+from .server import start_dashboard_server, ThreadedChronicleServer
+from .exporter import export_standalone_html
 
 __version__ = "0.1.0"
 
@@ -51,4 +53,7 @@ __all__ = [
     "get_current_logger",
     "set_current_logger",
     "TraceAnalyzer",
+    "start_dashboard_server",
+    "ThreadedChronicleServer",
+    "export_standalone_html",
 ]

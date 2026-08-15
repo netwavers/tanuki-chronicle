@@ -123,9 +123,15 @@ print(analyzer.to_mermaid_dag())
 lineage_events = analyzer.get_lineage_for_artifact(art_node.artifact_id)
 ```
 
-### 3. CLI からの利用
+### 3. CLI & 世界樹 Web ダッシュボード
 
 ```bash
+# 🌲 インタラクティブ世界樹 Web ダッシュボードの起動
+python3 -m tanuki_chronicle dashboard --port 8080 --open
+
+# 📄 ポータブルな単一HTMLレポートのエクスポート（オフライン完全対応）
+python3 -m tanuki_chronicle export-html run-task-001 --output dashboard.html
+
 # 実行一覧の表示
 python3 -m tanuki_chronicle runs
 
@@ -141,8 +147,27 @@ python3 -m tanuki_chronicle verify run-task-001
 
 ---
 
+## 🌲 世界樹 Web ダッシュボード (World Tree Dashboard)
+
+Vanilla CSS / SVG / Canvas による洗練されたグラフィカルUIを標準搭載しています。
+
+1. **インタラクティブ DAG 系統樹キャンバス**:
+   - スムーズなズーム・パン、ミニマップ（Minimap）、レイアウト方向切り替え（縦/横）。
+   - エージェント、ツール呼出、仮説分岐、成果物、失敗知識ごとの美しいアイコン・状態バッジ。
+2. **詳細インスペクタ & タイムライン**:
+   - 4ペイン切り替え（基本メタデータ、Tool引数/出力/所要時間、仮説・世界樹コンテキスト・反証ノート、CAS成果物プレビュー）。
+   - 時系列イベントストリーム & ステージ別サマリー。
+3. **成果物系譜（Artifact Lineage）トレーサー**:
+   - 成果物ノードを選択すると、親となる情報源・ツール呼出・仮説ルートを光彩ハイライトし、不要ノードを透過。
+4. **ゼロ外部依存 & ポータブル**:
+   - Python 標準ライブラリのみで起動する高速 REST API サーバー。
+   - `export-html` による配布可能な単一スタンドアロン HTML 生成。
+
+---
+
 ## 🧪 テストの実行
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
