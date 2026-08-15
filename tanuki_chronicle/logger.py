@@ -8,8 +8,11 @@ artifact lineage (CAS), and hypothesis branching.
 from __future__ import annotations
 import contextvars
 from datetime import datetime, timezone
+import functools
+import inspect
+from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import uuid
 
 from .cas import CASStore
@@ -21,7 +24,7 @@ from .models import (
     ToolCallPayload,
     WorldTreeContext,
 )
-from .storage import StorageBackend, JsonlStorageBackend
+from .storage import StorageBackend, JsonlStorageBackend, DualStorageBackend, get_storage
 
 _CURRENT_LOGGER: contextvars.ContextVar[Optional[ChronicleLogger]] = contextvars.ContextVar(
     "current_chronicle_logger", default=None
@@ -38,6 +41,50 @@ def set_current_logger(logger: Optional[ChronicleLogger]) -> None:
     _CURRENT_LOGGER.set(logger)
 
 
+class NoOpToolTraceContext:
+    """Safe no-op context when no active ChronicleLogger exists."""
+
+    def __init__(
+        self,
+        tool_name: str = "noop",
+        arguments: Optional[Dict[str, Any]] = None,
+        call_id: Optional[str] = None,
+    ):
+        self.tool_name = tool_name
+        self.arguments = arguments or {}
+        self.call_id = call_id or str(uuid.uuid4())
+        self.result_summary: Optional[str] = None
+        self.output_artifact_ids: List[str] = []
+        self.metadata: Dict[str, Any] = {}
+        self.error: Optional[str] = None
+        self.status: EventStatus = EventStatus.SUCCESS
+        self.start_event: Optional[TanukiChronicleEvent] = None
+        self.completion_event: Optional[TanukiChronicleEvent] = None
+
+    def set_result(
+        self,
+        summary: Optional[str] = None,
+        output_artifact_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        if summary is not None:
+            self.result_summary = summary
+        if output_artifact_ids:
+            self.output_artifact_ids.extend(output_artifact_ids)
+        if metadata:
+            self.metadata.update(metadata)
+
+    def set_error(self, error_message: str) -> None:
+        self.error = error_message
+        self.status = EventStatus.FAILURE
+
+    def __enter__(self) -> NoOpToolTraceContext:
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        return False
+
+
 class ToolTraceContext:
     """Context object yielded by `trace_tool` context manager."""
 
@@ -45,9 +92,9 @@ class ToolTraceContext:
         self,
         logger: ChronicleLogger,
         tool_name: str,
-        arguments: Optional[Dict[str, Any]],
-        input_artifact_ids: Optional[List[str]],
-        parent_event_ids: Optional[List[str]],
+        arguments: Optional[Dict[str, Any]] = None,
+        input_artifact_ids: Optional[List[str]] = None,
+        parent_event_ids: Optional[List[str]] = None,
         call_id: Optional[str] = None,
     ):
         self.logger = logger
@@ -56,13 +103,13 @@ class ToolTraceContext:
         self.input_artifact_ids = list(input_artifact_ids or [])
         self.parent_event_ids = list(parent_event_ids or [])
         self.call_id = call_id or str(uuid.uuid4())
-        
+
         self.result_summary: Optional[str] = None
         self.output_artifact_ids: List[str] = []
         self.metadata: Dict[str, Any] = {}
         self.error: Optional[str] = None
         self.status: EventStatus = EventStatus.SUCCESS
-        
+
         self.start_event: Optional[TanukiChronicleEvent] = None
         self.completion_event: Optional[TanukiChronicleEvent] = None
         self._start_perf_time: float = 0.0
@@ -137,28 +184,53 @@ class ToolTraceContext:
 class ChronicleLogger:
     """
     High-level, low-invasive event logger for TANUKI Chronicle.
+    Supports causal DAG chaining, Content-Addressable Storage (CAS),
+    and dual streaming backends (JSONL + SQLite).
     """
 
     def __init__(
         self,
-        run_id: str,
+        run_id: Optional[str] = None,
         stage_id: Union[str, int] = 1,
         agent_id: str = "default",
         agent_name: Optional[str] = None,
-        storage: Optional[StorageBackend] = None,
+        storage: Optional[Union[StorageBackend, str]] = None,
         cas: Optional[CASStore] = None,
         auto_link_parents: bool = True,
     ):
-        self.run_id = run_id
+        self.run_id = run_id or f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
         self.stage_id = stage_id
         self.agent_id = agent_id
         self.agent_name = agent_name
-        self.storage = storage or JsonlStorageBackend()
+
+        if storage is None:
+            self.storage = DualStorageBackend()
+        elif isinstance(storage, str):
+            self.storage = get_storage(storage)
+        else:
+            self.storage = storage
+
         self.cas = cas or CASStore()
         self.auto_link_parents = auto_link_parents
-        
+
         self.last_event_id: Optional[str] = None
-        self._active_parent_ids: List[str] = []
+        self._previous_logger: Optional[ChronicleLogger] = None
+        self._completed: bool = False
+
+    def __enter__(self) -> ChronicleLogger:
+        self._previous_logger = get_current_logger()
+        set_current_logger(self)
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        try:
+            if exc_val is not None:
+                self.record_failure(f"{exc_type.__name__}: {str(exc_val)}")
+            elif not self._completed:
+                self.task_completed()
+        finally:
+            set_current_logger(self._previous_logger)
+        return False
 
     def set_stage(self, stage_id: Union[str, int]) -> None:
         """Update current stage index or identifier."""
@@ -242,6 +314,7 @@ class ChronicleLogger:
         metadata: Optional[Dict[str, Any]] = None,
     ) -> TanukiChronicleEvent:
         """Record task completion."""
+        self._completed = True
         meta = {}
         if summary:
             meta["summary"] = summary
@@ -326,7 +399,6 @@ class ChronicleLogger:
         Store artifact content in Content-Addressable Storage (CAS), compute
         SHA-256 Merkle hash, and log an `artifact_created` event.
         """
-        # Determine extension
         extension = ext or ("md" if mime_type == "text/markdown" else "bin")
         if isinstance(content, str):
             content_hash, file_path = self.cas.store_text(content, ext=extension)
@@ -335,10 +407,8 @@ class ChronicleLogger:
             content_hash, file_path = self.cas.store_bytes(content, ext=extension)
             size_bytes = len(content)
 
-        # Artifact ID defaults to CAS hash URI: tanuki://artifact/<content_hash>
         artifact_id = f"tanuki://artifact/{content_hash}"
-        
-        # Log event first to obtain event_id
+
         ev = self.record_event(
             event_type=EventType.ARTIFACT_CREATED,
             status=EventStatus.SUCCESS,
@@ -361,6 +431,32 @@ class ChronicleLogger:
         )
 
         return node, ev
+
+    def record_decision(
+        self,
+        summary: str,
+        rationale: Optional[str] = None,
+        choices: Optional[List[str]] = None,
+        selected: Optional[str] = None,
+        input_artifact_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record an agent's decision, evaluation, or filter step."""
+        meta = {"summary": summary}
+        if rationale:
+            meta["rationale"] = rationale
+        if choices is not None:
+            meta["choices"] = choices
+        if selected is not None:
+            meta["selected"] = selected
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.REVIEW_EVALUATED,
+            status=EventStatus.SUCCESS,
+            input_artifact_ids=input_artifact_ids,
+            metadata=meta,
+        )
 
     def record_hypothesis_branch(
         self,
@@ -443,3 +539,315 @@ class ChronicleLogger:
             status=EventStatus.SUCCESS if approved else EventStatus.BLOCKED,
             metadata=meta,
         )
+
+    def close(self) -> None:
+        """Flush and close storage resources."""
+        if hasattr(self.storage, "close"):
+            self.storage.close()
+
+
+# -----------------------------------------------------------------------------
+# Ergonomic Top-Level Helpers & Context Managers
+# -----------------------------------------------------------------------------
+
+class ChronicleRunContext:
+    """Helper context manager for running an agent task with chronicle logging."""
+
+    def __init__(
+        self,
+        title: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage_id: Union[str, int] = 1,
+        agent_id: str = "default",
+        agent_name: Optional[str] = None,
+        storage: Optional[Union[StorageBackend, str]] = None,
+        cas: Optional[CASStore] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        description: Optional[str] = None,
+    ):
+        self.logger = ChronicleLogger(
+            run_id=run_id,
+            stage_id=stage_id,
+            agent_id=agent_id,
+            agent_name=agent_name,
+            storage=storage,
+            cas=cas,
+        )
+        self.title = title or f"Task Run {self.logger.run_id}"
+        self.description = description
+        self.metadata = metadata
+
+    def __enter__(self) -> ChronicleLogger:
+        self.logger.__enter__()
+        self.logger.task_init(
+            title=self.title,
+            description=self.description,
+            metadata=self.metadata,
+        )
+        return self.logger
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        return self.logger.__exit__(exc_type, exc_val, exc_tb)
+
+
+def chronicle_run(
+    title: Optional[str] = None,
+    run_id: Optional[str] = None,
+    stage_id: Union[str, int] = 1,
+    agent_id: str = "default",
+    agent_name: Optional[str] = None,
+    storage: Optional[Union[StorageBackend, str]] = None,
+    cas: Optional[CASStore] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    description: Optional[str] = None,
+) -> ChronicleRunContext:
+    """
+    Convenient context manager to start and trace an agent run.
+    
+    Usage:
+        with chronicle_run(title="Daily News Update", agent_name="tanuki-news") as logger:
+            with trace_tool("fetch_rss", arguments={"url": url}):
+                ...
+    """
+    return ChronicleRunContext(
+        title=title,
+        run_id=run_id,
+        stage_id=stage_id,
+        agent_id=agent_id,
+        agent_name=agent_name,
+        storage=storage,
+        cas=cas,
+        metadata=metadata,
+        description=description,
+    )
+
+
+def trace_tool(
+    tool_name_or_func: Optional[Union[str, Callable]] = None,
+    *,
+    tool_name: Optional[str] = None,
+    arguments: Optional[Dict[str, Any]] = None,
+    input_artifact_ids: Optional[List[str]] = None,
+    parent_event_ids: Optional[List[str]] = None,
+    call_id: Optional[str] = None,
+) -> Union[ToolTraceContext, NoOpToolTraceContext, Callable]:
+    """
+    Universal trace tool helper. Works both as a context manager and as a decorator.
+
+    Usage as Context Manager:
+        with trace_tool("fetch_rss", arguments={"feed": "tech"}) as span:
+            data = fetch()
+            span.set_result(summary=f"Got {len(data)} items")
+
+    Usage as Decorator:
+        @trace_tool(tool_name="summarize_article")
+        def summarize(text):
+            return llm(text)
+
+        @trace_tool
+        def query_database(q):
+            return db.query(q)
+    """
+    # 1. Used as bare decorator: @trace_tool
+    if callable(tool_name_or_func):
+        fn = tool_name_or_func
+        name = fn.__name__
+
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            logger = get_current_logger()
+            if not logger:
+                return fn(*args, **kwargs)
+
+            # Build argument dictionary
+            try:
+                sig = inspect.signature(fn)
+                bound = sig.bind(*args, **kwargs)
+                bound.apply_defaults()
+                clean_args = {k: repr(v)[:200] for k, v in bound.arguments.items()}
+            except Exception:
+                clean_args = {"args_len": len(args), "kwargs_keys": list(kwargs.keys())}
+
+            with logger.trace_tool(tool_name=name, arguments=clean_args) as span:
+                result = fn(*args, **kwargs)
+                if result is not None:
+                    span.set_result(summary=repr(result)[:200])
+                return result
+
+        return wrapper
+
+    # Determine resolved tool name
+    resolved_name = tool_name or (tool_name_or_func if isinstance(tool_name_or_func, str) else "tool")
+
+    # 2. Used as decorator factory if used as @trace_tool(tool_name="custom")
+    # To support both decorator factory and context manager:
+    class DualTraceContextDecorator:
+        def __init__(self, name: str, args: Optional[Dict[str, Any]]):
+            self.name = name
+            self.args = args
+
+        def __call__(self, fn: Callable) -> Callable:
+            @functools.wraps(fn)
+            def wrapper(*args, **kwargs):
+                logger = get_current_logger()
+                if not logger:
+                    return fn(*args, **kwargs)
+
+                try:
+                    sig = inspect.signature(fn)
+                    bound = sig.bind(*args, **kwargs)
+                    bound.apply_defaults()
+                    clean_args = {k: repr(v)[:200] for k, v in bound.arguments.items()}
+                except Exception:
+                    clean_args = {"args_len": len(args), "kwargs_keys": list(kwargs.keys())}
+
+                with logger.trace_tool(tool_name=self.name, arguments=clean_args) as span:
+                    result = fn(*args, **kwargs)
+                    if result is not None:
+                        span.set_result(summary=repr(result)[:200])
+                    return result
+
+            return wrapper
+
+        def __enter__(self):
+            logger = get_current_logger()
+            if logger is not None:
+                self._ctx = logger.trace_tool(
+                    tool_name=self.name,
+                    arguments=self.args,
+                    input_artifact_ids=input_artifact_ids,
+                    parent_event_ids=parent_event_ids,
+                    call_id=call_id,
+                )
+            else:
+                self._ctx = NoOpToolTraceContext(
+                    tool_name=self.name,
+                    arguments=self.args,
+                    call_id=call_id,
+                )
+            return self._ctx.__enter__()
+
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return self._ctx.__exit__(exc_type, exc_val, exc_tb)
+
+    return DualTraceContextDecorator(resolved_name, arguments)
+
+
+def record_artifact(
+    name: str,
+    content: Union[str, bytes],
+    mime_type: str = "text/markdown",
+    input_artifact_ids: Optional[List[str]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    ext: Optional[str] = None,
+) -> Tuple[Optional[ArtifactNode], Optional[TanukiChronicleEvent]]:
+    """
+    Module-level helper to record an artifact.
+    If an active ChronicleLogger exists, saves to CAS and records lineage event.
+    """
+    logger = get_current_logger()
+    if logger:
+        return logger.record_artifact(
+            name=name,
+            content=content,
+            mime_type=mime_type,
+            input_artifact_ids=input_artifact_ids,
+            metadata=metadata,
+            ext=ext,
+        )
+    # Safe fallback if no logger active: store in default CAS without emitting event
+    cas = CASStore()
+    extension = ext or ("md" if mime_type == "text/markdown" else "bin")
+    if isinstance(content, str):
+        content_hash, file_path = cas.store_text(content, ext=extension)
+        size_bytes = len(content.encode("utf-8"))
+    else:
+        content_hash, file_path = cas.store_bytes(content, ext=extension)
+        size_bytes = len(content)
+
+    artifact_id = f"tanuki://artifact/{content_hash}"
+    node = ArtifactNode(
+        artifact_id=artifact_id,
+        content_hash=content_hash,
+        uri=str(file_path),
+        name=name,
+        mime_type=mime_type,
+        size_bytes=size_bytes,
+        created_at=datetime.now(timezone.utc).isoformat(),
+        created_by_event_id="standalone",
+        derived_from_artifact_ids=list(input_artifact_ids or []),
+        metadata=metadata or {},
+    )
+    return node, None
+
+
+def record_decision(
+    summary: str,
+    rationale: Optional[str] = None,
+    choices: Optional[List[str]] = None,
+    selected: Optional[str] = None,
+    input_artifact_ids: Optional[List[str]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Optional[TanukiChronicleEvent]:
+    """Module-level helper to record a decision or evaluation."""
+    logger = get_current_logger()
+    if logger:
+        return logger.record_decision(
+            summary=summary,
+            rationale=rationale,
+            choices=choices,
+            selected=selected,
+            input_artifact_ids=input_artifact_ids,
+            metadata=metadata,
+        )
+    return None
+
+
+def record_failure(
+    error: str,
+    falsification_note: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Optional[TanukiChronicleEvent]:
+    """Module-level helper to record a failure event."""
+    logger = get_current_logger()
+    if logger:
+        return logger.record_failure(
+            error=error,
+            falsification_note=falsification_note,
+            metadata=metadata,
+        )
+    return None
+
+
+def stage_transition(
+    new_stage_id: Union[str, int],
+    reason: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Optional[TanukiChronicleEvent]:
+    """Module-level helper to transition pipeline stage."""
+    logger = get_current_logger()
+    if logger:
+        return logger.stage_transition(
+            new_stage_id=new_stage_id,
+            reason=reason,
+            metadata=metadata,
+        )
+    return None
+
+
+def agent_invoked(
+    target_agent_id: str,
+    target_agent_name: Optional[str] = None,
+    prompt_or_task: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Optional[TanukiChronicleEvent]:
+    """Module-level helper to log an agent handoff."""
+    logger = get_current_logger()
+    if logger:
+        return logger.agent_invoked(
+            target_agent_id=target_agent_id,
+            target_agent_name=target_agent_name,
+            prompt_or_task=prompt_or_task,
+            metadata=metadata,
+        )
+    return None
