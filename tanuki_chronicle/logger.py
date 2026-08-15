@@ -1,0 +1,445 @@
+"""
+Low-Invasive Event Logger & Trace API for TANUKI Chronicle.
+
+Provides clean, ergonomic APIs for recording workflow events, tool call spans,
+artifact lineage (CAS), and hypothesis branching.
+"""
+
+from __future__ import annotations
+import contextvars
+from datetime import datetime, timezone
+import time
+from typing import Any, Dict, List, Optional, Tuple, Union
+import uuid
+
+from .cas import CASStore
+from .models import (
+    ArtifactNode,
+    EventStatus,
+    EventType,
+    TanukiChronicleEvent,
+    ToolCallPayload,
+    WorldTreeContext,
+)
+from .storage import StorageBackend, JsonlStorageBackend
+
+_CURRENT_LOGGER: contextvars.ContextVar[Optional[ChronicleLogger]] = contextvars.ContextVar(
+    "current_chronicle_logger", default=None
+)
+
+
+def get_current_logger() -> Optional[ChronicleLogger]:
+    """Retrieve logger instance from active context."""
+    return _CURRENT_LOGGER.get()
+
+
+def set_current_logger(logger: Optional[ChronicleLogger]) -> None:
+    """Set active context logger."""
+    _CURRENT_LOGGER.set(logger)
+
+
+class ToolTraceContext:
+    """Context object yielded by `trace_tool` context manager."""
+
+    def __init__(
+        self,
+        logger: ChronicleLogger,
+        tool_name: str,
+        arguments: Optional[Dict[str, Any]],
+        input_artifact_ids: Optional[List[str]],
+        parent_event_ids: Optional[List[str]],
+        call_id: Optional[str] = None,
+    ):
+        self.logger = logger
+        self.tool_name = tool_name
+        self.arguments = arguments or {}
+        self.input_artifact_ids = list(input_artifact_ids or [])
+        self.parent_event_ids = list(parent_event_ids or [])
+        self.call_id = call_id or str(uuid.uuid4())
+        
+        self.result_summary: Optional[str] = None
+        self.output_artifact_ids: List[str] = []
+        self.metadata: Dict[str, Any] = {}
+        self.error: Optional[str] = None
+        self.status: EventStatus = EventStatus.SUCCESS
+        
+        self.start_event: Optional[TanukiChronicleEvent] = None
+        self.completion_event: Optional[TanukiChronicleEvent] = None
+        self._start_perf_time: float = 0.0
+
+    def set_result(
+        self,
+        summary: Optional[str] = None,
+        output_artifact_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Set execution result metadata before exiting context."""
+        if summary is not None:
+            self.result_summary = summary
+        if output_artifact_ids:
+            self.output_artifact_ids.extend(output_artifact_ids)
+        if metadata:
+            self.metadata.update(metadata)
+
+    def set_error(self, error_message: str) -> None:
+        """Mark tool execution as failed with error message."""
+        self.error = error_message
+        self.status = EventStatus.FAILURE
+
+    def __enter__(self) -> ToolTraceContext:
+        self._start_perf_time = time.perf_counter()
+        # Record start event
+        start_payload = ToolCallPayload(
+            tool_name=self.tool_name,
+            call_id=self.call_id,
+            arguments=self.arguments,
+        )
+        self.start_event = self.logger.record_event(
+            event_type=EventType.TOOL_CALL_STARTED,
+            status=EventStatus.IN_PROGRESS,
+            parent_event_ids=self.parent_event_ids if self.parent_event_ids else None,
+            input_artifact_ids=self.input_artifact_ids,
+            tool_call=start_payload,
+            metadata={"call_id": self.call_id},
+        )
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        duration_ms = (time.perf_counter() - self._start_perf_time) * 1000.0
+
+        if exc_val is not None:
+            self.status = EventStatus.FAILURE
+            self.error = f"{exc_type.__name__}: {str(exc_val)}"
+
+        comp_payload = ToolCallPayload(
+            tool_name=self.tool_name,
+            call_id=self.call_id,
+            arguments=self.arguments,
+            result_summary=self.result_summary,
+            duration_ms=round(duration_ms, 3),
+            error=self.error,
+        )
+
+        parents = [self.start_event.event_id] if self.start_event else []
+        self.completion_event = self.logger.record_event(
+            event_type=EventType.TOOL_CALL_COMPLETED,
+            status=self.status,
+            parent_event_ids=parents,
+            input_artifact_ids=self.input_artifact_ids,
+            output_artifact_ids=self.output_artifact_ids,
+            tool_call=comp_payload,
+            metadata=self.metadata,
+        )
+        # Propagate exception
+        return False
+
+
+class ChronicleLogger:
+    """
+    High-level, low-invasive event logger for TANUKI Chronicle.
+    """
+
+    def __init__(
+        self,
+        run_id: str,
+        stage_id: Union[str, int] = 1,
+        agent_id: str = "default",
+        agent_name: Optional[str] = None,
+        storage: Optional[StorageBackend] = None,
+        cas: Optional[CASStore] = None,
+        auto_link_parents: bool = True,
+    ):
+        self.run_id = run_id
+        self.stage_id = stage_id
+        self.agent_id = agent_id
+        self.agent_name = agent_name
+        self.storage = storage or JsonlStorageBackend()
+        self.cas = cas or CASStore()
+        self.auto_link_parents = auto_link_parents
+        
+        self.last_event_id: Optional[str] = None
+        self._active_parent_ids: List[str] = []
+
+    def set_stage(self, stage_id: Union[str, int]) -> None:
+        """Update current stage index or identifier."""
+        self.stage_id = stage_id
+
+    def set_agent(self, agent_id: str, agent_name: Optional[str] = None) -> None:
+        """Update current agent context."""
+        self.agent_id = agent_id
+        if agent_name:
+            self.agent_name = agent_name
+
+    def record_event(
+        self,
+        event_type: Union[EventType, str],
+        status: EventStatus = EventStatus.SUCCESS,
+        parent_event_ids: Optional[List[str]] = None,
+        input_artifact_ids: Optional[List[str]] = None,
+        output_artifact_ids: Optional[List[str]] = None,
+        tool_call: Optional[ToolCallPayload] = None,
+        world_tree: Optional[WorldTreeContext] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        event_id: Optional[str] = None,
+        timestamp: Optional[str] = None,
+    ) -> TanukiChronicleEvent:
+        """
+        Record a generic Chronicle event. Automatically links parent DAG if enabled.
+        """
+        ev_type = event_type if isinstance(event_type, EventType) else EventType(event_type)
+
+        # Determine causal parents
+        if parent_event_ids is not None:
+            resolved_parents = list(parent_event_ids)
+        elif self.auto_link_parents and self.last_event_id:
+            resolved_parents = [self.last_event_id]
+        else:
+            resolved_parents = []
+
+        ev = TanukiChronicleEvent(
+            event_id=event_id or str(uuid.uuid4()),
+            run_id=self.run_id,
+            stage_id=self.stage_id,
+            agent_id=self.agent_id,
+            agent_name=self.agent_name,
+            parent_event_ids=resolved_parents,
+            event_type=ev_type,
+            timestamp=timestamp or datetime.now(timezone.utc).isoformat(),
+            input_artifact_ids=input_artifact_ids or [],
+            output_artifact_ids=output_artifact_ids or [],
+            tool_call=tool_call,
+            status=status,
+            world_tree=world_tree,
+            metadata=metadata or {},
+        )
+
+        self.storage.append_event(ev)
+        self.last_event_id = ev.event_id
+        return ev
+
+    def task_init(
+        self,
+        title: str,
+        description: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record task initiation."""
+        meta = {"title": title}
+        if description:
+            meta["description"] = description
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.TASK_INIT,
+            status=EventStatus.SUCCESS,
+            metadata=meta,
+        )
+
+    def task_completed(
+        self,
+        summary: Optional[str] = None,
+        output_artifact_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record task completion."""
+        meta = {}
+        if summary:
+            meta["summary"] = summary
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.TASK_COMPLETED,
+            status=EventStatus.SUCCESS,
+            output_artifact_ids=output_artifact_ids,
+            metadata=meta,
+        )
+
+    def stage_transition(
+        self,
+        new_stage_id: Union[str, int],
+        reason: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record transition to next pipeline stage."""
+        old_stage = self.stage_id
+        self.set_stage(new_stage_id)
+        meta = {"from_stage": old_stage, "to_stage": new_stage_id}
+        if reason:
+            meta["reason"] = reason
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.STAGE_TRANSITION,
+            status=EventStatus.SUCCESS,
+            metadata=meta,
+        )
+
+    def agent_invoked(
+        self,
+        target_agent_id: str,
+        target_agent_name: Optional[str] = None,
+        prompt_or_task: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record invocation or handoff to a specific agent."""
+        meta = {"target_agent_id": target_agent_id}
+        if target_agent_name:
+            meta["target_agent_name"] = target_agent_name
+        if prompt_or_task:
+            meta["prompt_or_task"] = prompt_or_task
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.AGENT_INVOKED,
+            status=EventStatus.SUCCESS,
+            metadata=meta,
+        )
+
+    def trace_tool(
+        self,
+        tool_name: str,
+        arguments: Optional[Dict[str, Any]] = None,
+        input_artifact_ids: Optional[List[str]] = None,
+        parent_event_ids: Optional[List[str]] = None,
+        call_id: Optional[str] = None,
+    ) -> ToolTraceContext:
+        """Context manager to measure and log tool call execution spans."""
+        return ToolTraceContext(
+            logger=self,
+            tool_name=tool_name,
+            arguments=arguments,
+            input_artifact_ids=input_artifact_ids,
+            parent_event_ids=parent_event_ids,
+            call_id=call_id,
+        )
+
+    def record_artifact(
+        self,
+        name: str,
+        content: Union[str, bytes],
+        mime_type: str = "text/markdown",
+        input_artifact_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        ext: Optional[str] = None,
+    ) -> Tuple[ArtifactNode, TanukiChronicleEvent]:
+        """
+        Store artifact content in Content-Addressable Storage (CAS), compute
+        SHA-256 Merkle hash, and log an `artifact_created` event.
+        """
+        # Determine extension
+        extension = ext or ("md" if mime_type == "text/markdown" else "bin")
+        if isinstance(content, str):
+            content_hash, file_path = self.cas.store_text(content, ext=extension)
+            size_bytes = len(content.encode("utf-8"))
+        else:
+            content_hash, file_path = self.cas.store_bytes(content, ext=extension)
+            size_bytes = len(content)
+
+        # Artifact ID defaults to CAS hash URI: tanuki://artifact/<content_hash>
+        artifact_id = f"tanuki://artifact/{content_hash}"
+        
+        # Log event first to obtain event_id
+        ev = self.record_event(
+            event_type=EventType.ARTIFACT_CREATED,
+            status=EventStatus.SUCCESS,
+            input_artifact_ids=input_artifact_ids or [],
+            output_artifact_ids=[artifact_id],
+            metadata={"artifact_name": name, "content_hash": content_hash, "mime_type": mime_type},
+        )
+
+        node = ArtifactNode(
+            artifact_id=artifact_id,
+            content_hash=content_hash,
+            uri=str(file_path),
+            name=name,
+            mime_type=mime_type,
+            size_bytes=size_bytes,
+            created_at=ev.timestamp,
+            created_by_event_id=ev.event_id,
+            derived_from_artifact_ids=list(input_artifact_ids or []),
+            metadata=metadata or {},
+        )
+
+        return node, ev
+
+    def record_hypothesis_branch(
+        self,
+        branch_id: str,
+        hypothesis_id: str,
+        parent_commit_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record creation of a hypothesis exploration branch in the World Tree."""
+        wt = WorldTreeContext(
+            branch_id=branch_id,
+            hypothesis_id=hypothesis_id,
+            parent_commit_ids=parent_commit_ids or [],
+        )
+        return self.record_event(
+            event_type=EventType.HYPOTHESIS_BRANCHED,
+            status=EventStatus.SUCCESS,
+            world_tree=wt,
+            metadata=metadata,
+        )
+
+    def record_branch_merge(
+        self,
+        branch_id: str,
+        merged_parent_event_ids: List[str],
+        summary: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record merging of parallel hypothesis branches (Multi-parent Fan-in)."""
+        wt = WorldTreeContext(branch_id=branch_id)
+        meta = {"merge_summary": summary} if summary else {}
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.BRANCH_MERGED,
+            status=EventStatus.SUCCESS,
+            parent_event_ids=merged_parent_event_ids,
+            world_tree=wt,
+            metadata=meta,
+        )
+
+    def record_failure(
+        self,
+        error: str,
+        falsification_note: Optional[str] = None,
+        event_type: EventType = EventType.FAILURE_CAPTURED,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """
+        Record a failure or hypothesis falsification as reusable knowledge.
+        """
+        wt = WorldTreeContext(falsification_note=falsification_note) if falsification_note else None
+        meta = {"error": error}
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=event_type,
+            status=EventStatus.FAILURE,
+            world_tree=wt,
+            metadata=meta,
+        )
+
+    def record_review(
+        self,
+        target_stage_or_artifact: str,
+        approved: bool,
+        evaluation_notes: str,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> TanukiChronicleEvent:
+        """Record formal stage or artifact review evaluation."""
+        meta = {
+            "target": target_stage_or_artifact,
+            "approved": approved,
+            "evaluation_notes": evaluation_notes,
+        }
+        if metadata:
+            meta.update(metadata)
+        return self.record_event(
+            event_type=EventType.REVIEW_EVALUATED,
+            status=EventStatus.SUCCESS if approved else EventStatus.BLOCKED,
+            metadata=meta,
+        )

@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tanuki.network/schemas/chronicle/v0.1/event.json",
+  "title": "TanukiChronicleEvent",
+  "description": "Schema for discrete atomic execution events within the TANUKI Chronicle observability and lineage framework.",
+  "type": "object",
+  "required": [
+    "event_id",
+    "run_id",
+    "stage_id",
+    "agent_id",
+    "event_type",
+    "timestamp",
+    "status"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique identifier for this individual event node (UUID v4 or ULID)."
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Identifier for the top-level execution run/task context."
+    },
+    "stage_id": {
+      "type": ["string", "integer"],
+      "description": "Identifier or sequential stage index within the execution pipeline (e.g., 'stage-1-planning' or 1)."
+    },
+    "agent_id": {
+      "type": "string",
+      "description": "Identifier or UUID of the agent performing the action."
+    },
+    "agent_name": {
+      "type": "string",
+      "description": "Human-readable name or persona role of the executing agent."
+    },
+    "parent_event_id": {
+      "type": ["string", "null"],
+      "description": "Direct causal ancestor event ID. Maintained for linear backwards compatibility."
+    },
+    "parent_event_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Causal antecedent event IDs forming the execution DAG (supports Fan-in / Join semantics)."
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "task_init",
+        "stage_transition",
+        "agent_invoked",
+        "tool_call_started",
+        "tool_call_completed",
+        "artifact_created",
+        "artifact_consumed",
+        "artifact_updated",
+        "review_evaluated",
+        "hypothesis_branched",
+        "branch_merged",
+        "failure_captured",
+        "task_completed"
+      ],
+      "description": "Discriminator of event semantics in the lifecycle."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 / RFC 3339 UTC timestamp with millisecond/microsecond precision."
+    },
+    "input_artifact_id": {
+      "type": ["string", "null"],
+      "description": "Primary input artifact identifier (backwards compatibility alias)."
+    },
+    "input_artifact_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collection of artifact identifiers/URIs (CAS SHA-256 or local paths) consumed in this step."
+    },
+    "output_artifact_id": {
+      "type": ["string", "null"],
+      "description": "Primary output artifact identifier (backwards compatibility alias)."
+    },
+    "output_artifact_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collection of artifact identifiers/URIs (CAS SHA-256 or local paths) yielded by this step."
+    },
+    "tool_call": {
+      "type": ["object", "null"],
+      "description": "Structured details when the event encapsulates a tool/action invocation.",
+      "required": ["tool_name"],
+      "properties": {
+        "tool_name": {
+          "type": "string",
+          "description": "The exact name or identifier of the invoked tool (e.g. 'web.search', 'compiler.parse')."
+        },
+        "call_id": {
+          "type": "string",
+          "description": "Unique invocation ID matching request and response."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "Input parameters passed to the tool."
+        },
+        "result_summary": {
+          "type": "string",
+          "description": "Truncated or digested textual summary of the tool output."
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Execution latency in milliseconds."
+        },
+        "error": {
+          "type": ["string", "null"],
+          "description": "Error message or stack trace if tool execution failed."
+        }
+      },
+      "additionalProperties": true
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "in_progress",
+        "success",
+        "failure",
+        "retried",
+        "skipped",
+        "blocked"
+      ],
+      "description": "Terminal or intermediate state of the event."
+    },
+    "world_tree": {
+      "type": ["object", "null"],
+      "description": "Evolutionary branch and hypothesis context for world tree integration.",
+      "properties": {
+        "branch_id": {
+          "type": "string",
+          "description": "Branch identifier representing the line of reasoning or hypothesis."
+        },
+        "hypothesis_id": {
+          "type": "string",
+          "description": "Formal hypothesis or theory under test."
+        },
+        "commit_id": {
+          "type": "string",
+          "description": "Snapshot commit hash representing this checkpoint in knowledge evolution."
+        },
+        "parent_commit_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Preceding commit hashes (supports merge commits)."
+        },
+        "falsification_note": {
+          "type": "string",
+          "description": "Scientific falsification evidence or reason for branch pruning/suspension."
+        }
+      },
+      "additionalProperties": true
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Arbitrary key-value metadata for model telemetry, token usage, or custom domain tags.",
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
