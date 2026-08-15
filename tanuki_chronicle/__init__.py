@@ -29,6 +29,7 @@ from .logger import (
     set_current_logger,
 )
 from .trace import TraceAnalyzer
+from .server import ChronicleServer, ChronicleAPIHandler, create_fastapi_app
 
 __version__ = "0.1.0"
 
@@ -51,4 +52,8 @@ __all__ = [
     "get_current_logger",
     "set_current_logger",
     "TraceAnalyzer",
+    "ChronicleServer",
+    "ChronicleAPIHandler",
+    "create_fastapi_app",
 ]
+
