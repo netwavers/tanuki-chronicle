@@ -12,6 +12,7 @@ from .models import (
     WorldTreeContext,
     TanukiChronicleEvent,
     ArtifactNode,
+    ArtifactLineageNode,
     ExecutionTrace,
 )
 from .cas import CASStore
@@ -29,6 +30,7 @@ from .logger import (
     set_current_logger,
 )
 from .trace import TraceAnalyzer
+from .tree import ChronicleTree
 
 __version__ = "0.1.0"
 
@@ -39,6 +41,7 @@ __all__ = [
     "WorldTreeContext",
     "TanukiChronicleEvent",
     "ArtifactNode",
+    "ArtifactLineageNode",
     "ExecutionTrace",
     "CASStore",
     "StorageBackend",
@@ -51,4 +54,5 @@ __all__ = [
     "get_current_logger",
     "set_current_logger",
     "TraceAnalyzer",
+    "ChronicleTree",
 ]

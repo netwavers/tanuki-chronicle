@@ -13,6 +13,7 @@ from .logger import ChronicleLogger
 from .models import EventType, EventStatus
 from .storage import get_storage
 from .trace import TraceAnalyzer
+from .tree import ChronicleTree
 
 
 def main() -> None:
@@ -45,7 +46,19 @@ def main() -> None:
     # trace command
     trace_parser = subparsers.add_parser("trace", help="Show execution trace summary for a run")
     trace_parser.add_argument("run_id", help="Run ID to inspect")
-    trace_parser.add_argument("--format", choices=["markdown", "json", "mermaid"], default="markdown")
+    trace_parser.add_argument("--format", choices=["markdown", "json", "mermaid", "tree"], default="markdown")
+
+    # lineage command
+    lineage_parser = subparsers.add_parser("lineage", help="Inspect and dump artifact lineage tree")
+    lineage_parser.add_argument("run_id", help="Run ID to inspect")
+    lineage_parser.add_argument("artifact_id", nargs="?", default=None, help="Target Artifact ID (default: terminal artifact)")
+    lineage_parser.add_argument("--format", choices=["text", "markdown", "mermaid", "json"], default="text")
+
+    # tree command
+    tree_parser = subparsers.add_parser("tree", help="Visual tree dump for run artifacts")
+    tree_parser.add_argument("run_id", help="Run ID")
+    tree_parser.add_argument("--artifact-id", help="Target Artifact ID")
+    tree_parser.add_argument("--format", choices=["text", "markdown", "mermaid", "json"], default="text")
 
     # events command
     events_parser = subparsers.add_parser("events", help="Dump events for a run")
@@ -104,6 +117,15 @@ def main() -> None:
                 print(analyzer.to_mermaid_dag())
             elif args.format == "json":
                 print(analyzer.trace.model_dump_json(indent=2))
+            elif args.format == "tree":
+                tree = ChronicleTree(analyzer.trace)
+                print(tree.dump())
+
+        elif args.command in ("lineage", "tree"):
+            tree = ChronicleTree.from_storage(storage, args.run_id)
+            art_id = getattr(args, "artifact_id", None)
+            output = tree.dump(artifact_id=art_id, format=args.format)
+            print(output)
 
         elif args.command == "events":
             events = storage.get_events(run_id=args.run_id, stage_id=args.stage, limit=args.limit)

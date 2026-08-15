@@ -148,6 +148,39 @@ class ArtifactNode(BaseModel):
         extra = "allow"
 
 
+class ArtifactLineageNode(BaseModel):
+    artifact_id: str = Field(..., description="Unique artifact ID or CAS hash")
+    name: Optional[str] = Field(None, description="Artifact display name or filename")
+    content_hash: Optional[str] = Field(None, description="SHA-256 hash of content")
+    mime_type: Optional[str] = Field(None, description="MIME type")
+    size_bytes: Optional[int] = Field(None, description="Byte size")
+    uri: Optional[str] = Field(None, description="Storage URI or relative path")
+
+    # Producing event details
+    producing_event_id: Optional[str] = Field(None, description="Event ID that created this artifact")
+    producing_event_type: Optional[EventType] = Field(None, description="Event type of creator")
+    stage_id: Optional[Union[str, int]] = Field(None, description="Pipeline stage ID")
+    agent_id: Optional[str] = Field(None, description="Agent ID that created this artifact")
+    agent_name: Optional[str] = Field(None, description="Agent persona name")
+    timestamp: Optional[str] = Field(None, description="Creation timestamp")
+    status: Optional[EventStatus] = Field(None, description="Event execution status")
+
+    # Associated tool calls, decisions, and intermediate events
+    decision_or_notes: Optional[str] = Field(None, description="Decision reason, review notes, or title")
+    tool_calls: List[ToolCallPayload] = Field(default_factory=list, description="Tool calls leading to this artifact")
+    intermediate_event_ids: List[str] = Field(default_factory=list, description="Intermediate causal event IDs")
+
+    # Antecedent (parent) input artifact nodes
+    parents: List[ArtifactLineageNode] = Field(default_factory=list, description="Antecedent input artifact nodes")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Extensible metadata tags")
+
+    class Config:
+        extra = "allow"
+
+
+ArtifactLineageNode.model_rebuild()
+
+
 class ExecutionTrace(BaseModel):
     run_id: str = Field(..., description="Task Run ID")
     root_event_id: Optional[str] = Field(None, description="Root event ID")

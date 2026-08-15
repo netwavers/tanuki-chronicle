@@ -8,8 +8,9 @@ Merkle artifact lineage from immutable event logs.
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
-from .models import ExecutionTrace, TanukiChronicleEvent, EventType, EventStatus
+from .models import ExecutionTrace, TanukiChronicleEvent, EventType, EventStatus, ArtifactLineageNode
 from .storage import StorageBackend
+from .tree import ChronicleTree
 
 
 class TraceAnalyzer:
@@ -72,6 +73,34 @@ class TraceAnalyzer:
         _backtrack_art(artifact_id)
         # Return in topological / chronological order
         return sorted(contributing_events, key=lambda e: e.timestamp)
+
+    def get_lineage_tree(self, artifact_id: str) -> ArtifactLineageNode:
+        """
+        Build a hierarchical lineage tree node for an artifact including
+        antecedent input artifacts, tool calls, and decisions.
+        """
+        tree = ChronicleTree(self.trace)
+        return tree.build_lineage_tree(artifact_id)
+
+    def dump_lineage_tree(
+        self,
+        artifact_id: Optional[str] = None,
+        format: str = "text",
+        **kwargs,
+    ) -> str:
+        """Dump formatted lineage tree (text, markdown, mermaid, json)."""
+        tree = ChronicleTree(self.trace)
+        return tree.dump(artifact_id=artifact_id, format=format, **kwargs)
+
+    def to_lineage_markdown(self, artifact_id: Optional[str] = None, **kwargs) -> str:
+        """Generate structured markdown report for artifact lineage tree."""
+        tree = ChronicleTree(self.trace)
+        return tree.render_markdown(artifact_id=artifact_id, **kwargs)
+
+    def to_lineage_mermaid(self, artifact_id: Optional[str] = None) -> str:
+        """Generate Mermaid flowchart for artifact lineage."""
+        tree = ChronicleTree(self.trace)
+        return tree.render_mermaid(artifact_id=artifact_id)
 
     def get_stage_summaries(self) -> List[Dict[str, Any]]:
         """Compute aggregate metrics grouped by stage ID."""
