@@ -162,6 +162,17 @@ class TestChronicleServer(unittest.TestCase):
         self.assertIn("artifact_output", edge_types)
         self.assertIn("artifact_input", edge_types)
 
+    def test_run_timeline(self):
+        status, data = self._get_json(f"/api/runs/{self.run_id}/timeline")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["run_id"], self.run_id)
+        self.assertEqual(data["schema_version"], "v0.1")
+        self.assertIn("stages", data)
+        self.assertGreaterEqual(len(data["stages"]), 2)
+        stage1 = data["stages"][0]
+        self.assertIn("spans", stage1)
+        self.assertGreaterEqual(len(stage1["spans"]), 1)
+
     def test_run_events_filtering(self):
         # All events
         status, data = self._get_json(f"/api/runs/{self.run_id}/events")

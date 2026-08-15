@@ -133,6 +133,13 @@ class ChronicleAPIHandler(BaseHTTPRequestHandler):
                 self._handle_run_tree(run_id)
                 return
 
+            # 6.5 Run Timeline: /api/runs/<run_id>/timeline
+            m_run_timeline = re.match(r"^/api/runs/(?P<run_id>[^/]+)/timeline$", path)
+            if m_run_timeline:
+                run_id = urllib.parse.unquote(m_run_timeline.group("run_id"))
+                self._handle_run_timeline(run_id)
+                return
+
             # 7. Run Events: /api/runs/<run_id>/events
             m_run_events = re.match(r"^/api/runs/(?P<run_id>[^/]+)/events$", path)
             if m_run_events:
@@ -233,6 +240,19 @@ class ChronicleAPIHandler(BaseHTTPRequestHandler):
             return
 
         self.send_json(graph_data)
+
+    def _handle_run_timeline(self, run_id: str) -> None:
+        """GET /api/runs/<run_id>/timeline - Return timeline stage and span groups."""
+        events = self.storage.get_events(run_id=run_id)
+        if not events:
+            self.send_error_json(f"Run '{run_id}' not found", 404)
+            return
+
+        from .graph_protocol import WorldTreeGraphBuilder
+        trace = self.storage.get_trace(run_id)
+        builder = WorldTreeGraphBuilder(trace=trace)
+        timeline_resp = builder.build_timeline_response()
+        self.send_json(json.loads(timeline_resp.model_dump_json()))
 
 
     def _handle_run_events(self, run_id: str, query_params: Dict[str, List[str]]) -> None:
@@ -482,6 +502,16 @@ def create_fastapi_app(
             raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
         return storage_backend.get_tree(run_id)
 
+    @app.get("/api/runs/{run_id}/timeline")
+    def get_timeline(run_id: str):
+        events = storage_backend.get_events(run_id=run_id)
+        if not events:
+            raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
+        from .graph_protocol import WorldTreeGraphBuilder
+        trace = storage_backend.get_trace(run_id)
+        builder = WorldTreeGraphBuilder(trace=trace)
+        return json.loads(builder.build_timeline_response().model_dump_json())
+
     @app.get("/api/runs/{run_id}/events")
     def get_events(
         run_id: str,
@@ -556,18 +586,24 @@ def get_dashboard_html() -> str:
   <title>TANUKI Chronicle 🌳 世界樹可視化ダッシュボード</title>
   <style>
     :root {
-      --bg-primary: #0f172a;
-      --bg-secondary: #1e293b;
-      --bg-card: #334155;
+      --bg-primary: #090d16;
+      --bg-secondary: #0f172a;
+      --bg-card: #1e293b;
+      --bg-card-hover: #334155;
       --text-main: #f8fafc;
       --text-muted: #94a3b8;
+      --text-dim: #64748b;
       --accent-tree: #10b981;
-      --accent-stage: #38bdf8;
-      --accent-agent: #a855f7;
-      --accent-artifact: #f59e0b;
-      --accent-failure: #ef4444;
-      --border-color: #475569;
+      --accent-cyan: #38bdf8;
+      --accent-emerald: #34d399;
+      --accent-indigo: #818cf8;
+      --accent-amber: #fbbf24;
+      --accent-violet: #c084fc;
+      --accent-rose: #f43f5e;
+      --border-color: #334155;
+      --border-subtle: #1e293b;
       --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -584,18 +620,19 @@ def get_dashboard_html() -> str:
     header {
       background: var(--bg-secondary);
       border-bottom: 1px solid var(--border-color);
-      padding: 12px 24px;
+      padding: 10px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
+      z-index: 10;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
-      font-size: 1.15rem;
+      gap: 10px;
+      font-size: 1.1rem;
       font-weight: 700;
       letter-spacing: 0.5px;
     }
@@ -622,12 +659,12 @@ def get_dashboard_html() -> str:
       border: 1px solid var(--border-color);
       padding: 6px 12px;
       border-radius: 6px;
-      font-size: 0.875rem;
+      font-size: 0.85rem;
       outline: none;
-      transition: border-color 0.2s;
+      transition: all 0.2s;
     }
     select:focus, button:focus, input:focus {
-      border-color: var(--accent-stage);
+      border-color: var(--accent-cyan);
     }
     button {
       cursor: pointer;
@@ -636,6 +673,15 @@ def get_dashboard_html() -> str:
       font-weight: 500;
     }
     button:hover { background: #1d4ed8; }
+    button.btn-secondary {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+    }
+    button.btn-secondary:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+    }
 
     main {
       display: flex;
@@ -653,16 +699,17 @@ def get_dashboard_html() -> str:
     }
 
     .sidebar-section {
-      padding: 16px;
-      border-bottom: 1px solid var(--border-color);
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-subtle);
     }
 
     .sidebar-title {
-      font-size: 0.75rem;
+      font-size: 0.725rem;
       text-transform: uppercase;
       letter-spacing: 1px;
       color: var(--text-muted);
       margin-bottom: 8px;
+      font-weight: 600;
     }
 
     .metric-grid {
@@ -679,9 +726,9 @@ def get_dashboard_html() -> str:
     }
 
     .metric-value {
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 700;
-      color: var(--accent-stage);
+      color: var(--accent-cyan);
     }
 
     .metric-label {
@@ -693,8 +740,9 @@ def get_dashboard_html() -> str:
       flex: 1;
       display: flex;
       flex-direction: column;
-      background: #090d16;
+      background: var(--bg-primary);
       position: relative;
+      overflow: hidden;
     }
 
     .nav-tabs {
@@ -702,6 +750,7 @@ def get_dashboard_html() -> str:
       display: flex;
       border-bottom: 1px solid var(--border-color);
       padding: 0 16px;
+      gap: 4px;
     }
 
     .tab-btn {
@@ -709,45 +758,96 @@ def get_dashboard_html() -> str:
       border: none;
       color: var(--text-muted);
       padding: 10px 16px;
-      font-size: 0.875rem;
+      font-size: 0.85rem;
       cursor: pointer;
       border-bottom: 2px solid transparent;
       border-radius: 0;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover {
+      color: var(--text-main);
     }
     .tab-btn.active {
-      color: var(--text-main);
-      border-bottom-color: var(--accent-stage);
+      color: var(--accent-cyan);
+      border-bottom-color: var(--accent-cyan);
       font-weight: 600;
     }
 
     .tab-content {
       flex: 1;
       overflow: auto;
-      padding: 16px;
       display: none;
+      position: relative;
     }
     .tab-content.active {
       display: block;
     }
 
-    /* Graph Container */
-    #graphContainer {
+    /* Graph Canvas & Controls */
+    #graphWrapper {
       width: 100%;
       height: 100%;
       position: relative;
+      overflow: hidden;
       background: radial-gradient(circle at center, #131d31 0%, #090d16 100%);
-      overflow: auto;
+      cursor: grab;
     }
+    #graphWrapper:active {
+      cursor: grabbing;
+    }
+
+    .canvas-toolbar {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      backdrop-filter: blur(8px);
+      z-index: 5;
+    }
+    .canvas-toolbar button {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+    .canvas-toolbar button:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .causal-legend {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      backdrop-filter: blur(8px);
+      font-size: 0.75rem;
+      display: flex;
+      gap: 12px;
+      z-index: 5;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
 
     /* Event Drawer / Details Panel */
     .drawer {
-      width: 360px;
+      width: 380px;
       background: var(--bg-secondary);
       border-left: 1px solid var(--border-color);
       display: flex;
       flex-direction: column;
       overflow-y: auto;
       padding: 16px;
+      z-index: 10;
     }
     .drawer-header {
       font-size: 1rem;
@@ -761,7 +861,7 @@ def get_dashboard_html() -> str:
       background: var(--bg-primary);
       padding: 12px;
       border-radius: 6px;
-      font-family: monospace;
+      font-family: var(--font-mono);
       font-size: 0.75rem;
       color: #38bdf8;
       white-space: pre-wrap;
@@ -778,14 +878,17 @@ def get_dashboard_html() -> str:
       font-size: 0.825rem;
     }
     th, td {
-      padding: 8px 12px;
+      padding: 10px 14px;
       text-align: left;
-      border-bottom: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-subtle);
     }
     th {
       background: var(--bg-secondary);
       color: var(--text-muted);
       font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 2;
     }
     tr:hover {
       background: rgba(255,255,255,0.03);
@@ -794,23 +897,99 @@ def get_dashboard_html() -> str:
     /* Status Badges */
     .badge {
       display: inline-block;
-      padding: 2px 6px;
+      padding: 2px 8px;
       border-radius: 4px;
       font-size: 0.7rem;
       font-weight: 600;
       text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
     .badge-success { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-    .badge-failure { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .badge-failure { background: rgba(244, 63, 94, 0.2); color: #f43f5e; }
     .badge-in_progress { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
 
-    /* Node styles in graph */
-    .node-box {
-      cursor: pointer;
-      transition: transform 0.15s, stroke 0.15s;
+    /* Timeline Swimlane Styles */
+    .timeline-container {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      height: 100%;
     }
-    .node-box:hover {
+    .timeline-stage-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .timeline-stage-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .timeline-span-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .timeline-span-item {
+      background: var(--bg-card);
+      border-left: 3px solid var(--accent-cyan);
+      padding: 8px 12px;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .timeline-span-item:hover {
+      background: var(--bg-card-hover);
+    }
+
+    /* Node styles in graph */
+    .node-group {
+      cursor: pointer;
+      transition: opacity 0.25s ease, filter 0.25s ease;
+    }
+    .node-group:hover rect {
       filter: brightness(1.2);
+    }
+    .node-dimmed {
+      opacity: 0.2 !important;
+    }
+    .node-ancestor rect {
+      stroke: var(--accent-cyan) !important;
+      stroke-width: 2.5px !important;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.6));
+    }
+    .node-descendant rect {
+      stroke: var(--accent-emerald) !important;
+      stroke-width: 2.5px !important;
+      filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.6));
+    }
+    .node-focused rect {
+      stroke: var(--accent-amber) !important;
+      stroke-width: 3px !important;
+      filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.8));
+    }
+    .edge-dimmed {
+      opacity: 0.15 !important;
+    }
+    .edge-highlight-ancestor {
+      stroke: var(--accent-cyan) !important;
+      stroke-width: 2.5px !important;
+      opacity: 1 !important;
+    }
+    .edge-highlight-descendant {
+      stroke: var(--accent-emerald) !important;
+      stroke-width: 2.5px !important;
+      opacity: 1 !important;
     }
   </style>
 </head>
@@ -861,16 +1040,39 @@ def get_dashboard_html() -> str:
     <div class="content-area">
       <div class="nav-tabs">
         <button class="tab-btn active" onclick="switchTab('tabGraph', this)">🌳 世界樹 DAG グラフ</button>
+        <button class="tab-btn" onclick="switchTab('tabTimeline', this)">🕒 タイムライン</button>
         <button class="tab-btn" onclick="switchTab('tabEvents', this)">📜 イベントログ</button>
         <button class="tab-btn" onclick="switchTab('tabArtifacts', this)">🧬 成果物 & 系譜</button>
       </div>
 
+      <!-- Tab 1: DAG Graph -->
       <div id="tabGraph" class="tab-content active" style="padding:0; height:calc(100% - 41px);">
-        <div id="graphContainer">
-          <svg id="dagSvg" width="100%" height="100%" style="min-width:900px; min-height:600px;"></svg>
+        <div id="graphWrapper">
+          <div class="canvas-toolbar">
+            <button onclick="zoomGraph(1.2)" title="ズームイン">＋</button>
+            <button onclick="zoomGraph(0.8)" title="ズームアウト">－</button>
+            <button onclick="resetGraphView()" title="初期表示にリセット">⟲ リセット</button>
+            <button onclick="clearCausalSelection()" title="選択解除">✕ 選択解除</button>
+          </div>
+          <div class="causal-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-amber);"></div> 選択ノード</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cyan);"></div> 原因祖先 (Ancestors)</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-emerald);"></div> 影響子孫 (Descendants)</div>
+          </div>
+          <svg id="dagSvg" width="100%" height="100%" style="width:100%; height:100%; display:block;">
+            <g id="dagViewport"></g>
+          </svg>
         </div>
       </div>
 
+      <!-- Tab 2: Timeline Swimlane -->
+      <div id="tabTimeline" class="tab-content">
+        <div class="timeline-container" id="timelineList">
+          <div style="color:var(--text-muted); font-size:0.85rem;">タイムラインデータを読み込み中...</div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Events Log -->
       <div id="tabEvents" class="tab-content">
         <table id="eventsTable">
           <thead>
@@ -890,15 +1092,16 @@ def get_dashboard_html() -> str:
         </table>
       </div>
 
+      <!-- Tab 4: Artifacts & Lineage -->
       <div id="tabArtifacts" class="tab-content">
-        <div style="display:flex; gap:16px; height:100%;">
-          <div style="width:300px; border-right:1px solid var(--border-color); padding-right:12px;">
-            <div class="sidebar-title">成果物一覧</div>
-            <div id="artifactList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div style="display:flex; gap:16px; height:100%; padding:16px;">
+          <div style="width:320px; border-right:1px solid var(--border-color); padding-right:12px; display:flex; flex-direction:column; gap:10px;">
+            <div class="sidebar-title">成果物一覧 (CAS)</div>
+            <div id="artifactList" style="display:flex; flex-direction:column; gap:8px; overflow-y:auto;"></div>
           </div>
-          <div style="flex:1;">
-            <div class="sidebar-title">CAS 成果物プレビュー</div>
-            <div id="artifactPreview" class="json-box" style="height:calc(100% - 30px); max-height:none;">成果物を選択してください</div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
+            <div class="sidebar-title">CAS プレビュー / 実体内容</div>
+            <div id="artifactPreview" class="json-box" style="flex:1; max-height:none;">成果物を選択してください</div>
           </div>
         </div>
       </div>
@@ -918,12 +1121,22 @@ def get_dashboard_html() -> str:
   <script>
     let currentRunId = "";
     let currentTreeData = null;
+    let selectedNodeId = null;
+
+    // Viewport transform state
+    let zoomLevel = 1.0;
+    let panX = 40;
+    let panY = 40;
+    let isPanning = false;
+    let startPanX = 0;
+    let startPanY = 0;
 
     function switchTab(tabId, btn) {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById(tabId).classList.add('active');
+      if (tabId === 'tabTimeline') loadTimelineData();
     }
 
     async function loadAll() {
@@ -971,7 +1184,7 @@ def get_dashboard_html() -> str:
         const agentsSet = new Set(currentTreeData.nodes.filter(n => n.node_type === 'event').map(n => n.agent_name || n.agent_id));
         document.getElementById('mAgents').textContent = agentsSet.size;
 
-        // Render Stages
+        // Render Stages in Sidebar
         const stList = document.getElementById('stageList');
         stList.innerHTML = '';
         if (currentTreeData.stages) {
@@ -989,10 +1202,79 @@ def get_dashboard_html() -> str:
         // Render Artifacts Tab
         renderArtifactsTab(currentTreeData.artifacts || []);
 
-        // Render DAG SVG
+        // Render DAG
         renderDAG(currentTreeData);
       } catch (e) {
         console.error('Failed to load tree data:', e);
+      }
+    }
+
+    async function loadTimelineData() {
+      if (!currentRunId) return;
+      const container = document.getElementById('timelineList');
+      container.innerHTML = '<div style="color:var(--text-muted);">タイムラインを読み込み中...</div>';
+      try {
+        const res = await fetch(`/api/runs/${encodeURIComponent(currentRunId)}/timeline`);
+        const data = await res.json();
+        container.innerHTML = '';
+
+        if (!data.stages || data.stages.length === 0) {
+          container.innerHTML = '<div style="color:var(--text-muted);">タイムラインデータがありません</div>';
+          return;
+        }
+
+        data.stages.forEach(st => {
+          const card = document.createElement('div');
+          card.className = 'timeline-stage-card';
+          
+          let spansHtml = '';
+          (st.spans || []).forEach(sp => {
+            const dur = sp.duration_ms ? `${sp.duration_ms.toFixed(1)}ms` : '';
+            spansHtml += `
+              <div class="timeline-span-item" onclick="fetchAndShowEvent('${sp.event_ids[0]}')">
+                <div>
+                  <span style="font-weight:600; color:var(--text-main);">${sp.label}</span>
+                  <span style="color:var(--text-muted); font-size:0.75rem; margin-left:8px;">${sp.agent_name || sp.agent_id || ''}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-family:var(--font-mono); font-size:0.75rem; color:var(--accent-cyan);">${dur}</span>
+                  <span class="badge badge-${sp.status}">${sp.status}</span>
+                </div>
+              </div>
+            `;
+          });
+
+          card.innerHTML = `
+            <div class="timeline-stage-header">
+              <span style="color:var(--accent-cyan);">${st.label}</span>
+              <span class="badge badge-${st.status}">${st.status}</span>
+            </div>
+            <div class="timeline-span-list">${spansHtml}</div>
+          `;
+          container.appendChild(card);
+        });
+      } catch (e) {
+        container.innerHTML = '<div style="color:var(--accent-rose);">タイムライン取得エラー: ' + e + '</div>';
+      }
+    }
+
+    async function fetchAndShowEvent(eventId) {
+      if (!eventId) return;
+      try {
+        const res = await fetch(`/api/events/${encodeURIComponent(eventId)}`);
+        const ev = await res.json();
+        showNodeDetails({
+          id: ev.event_id,
+          label: ev.event_type,
+          node_type: 'event',
+          stage_id: ev.stage_id,
+          agent_name: ev.agent_name,
+          agent_id: ev.agent_id,
+          status: ev.status,
+          raw_event: ev
+        });
+      } catch (e) {
+        console.error('Failed to fetch event:', e);
       }
     }
 
@@ -1006,7 +1288,7 @@ def get_dashboard_html() -> str:
         const badgeClass = `badge-${ev.status || 'success'}`;
         tr.innerHTML = `
           <td>${idx + 1}</td>
-          <td style="font-family:monospace; color:#38bdf8;">${ev.id.substring(0, 8)}</td>
+          <td style="font-family:var(--font-mono); color:#38bdf8;">${ev.id.substring(0, 8)}</td>
           <td>Stage ${ev.stage_id}</td>
           <td><strong>${ev.event_type}</strong></td>
           <td>${ev.agent_name || ev.agent_id}</td>
@@ -1026,17 +1308,18 @@ def get_dashboard_html() -> str:
       }
       artifacts.forEach(art => {
         const item = document.createElement('div');
-        item.style.padding = '8px 10px';
+        item.style.padding = '10px 12px';
         item.style.background = 'var(--bg-card)';
         item.style.borderRadius = '6px';
         item.style.cursor = 'pointer';
+        item.style.border = '1px solid var(--border-color)';
         item.innerHTML = `
-          <div style="font-weight:600; font-size:0.85rem; color:#f59e0b;">${art.name || art.artifact_id}</div>
-          <div style="font-size:0.7rem; color:var(--text-muted); font-family:monospace;">${(art.content_hash || '').substring(0, 16)}...</div>
+          <div style="font-weight:600; font-size:0.85rem; color:var(--accent-emerald);">${art.name || art.artifact_id}</div>
+          <div style="font-size:0.7rem; color:var(--text-muted); font-family:var(--font-mono); margin-top:2px;">sha256:${(art.content_hash || '').substring(0, 12)}...</div>
         `;
         item.onclick = async () => {
           const prevBox = document.getElementById('artifactPreview');
-          prevBox.textContent = '読み込み中...';
+          prevBox.textContent = 'CASから読み込み中...';
           try {
             const res = await fetch(`/api/artifacts/${encodeURIComponent(art.artifact_id)}/content`);
             const data = await res.json();
@@ -1053,15 +1336,14 @@ def get_dashboard_html() -> str:
       });
     }
 
+    // DAG Graph Rendering & Causal Cone
     function renderDAG(tree) {
-      const svg = document.getElementById('dagSvg');
-      svg.innerHTML = '';
+      const viewport = document.getElementById('dagViewport');
+      viewport.innerHTML = '';
+      selectedNodeId = null;
 
-      if (!tree || !tree.nodes || tree.nodes.length === 0) {
-        return;
-      }
+      if (!tree || !tree.nodes || tree.nodes.length === 0) return;
 
-      // Group nodes by stage
       const stageMap = new Map();
       tree.nodes.forEach(n => {
         const sKey = String(n.stage_id || '1');
@@ -1072,9 +1354,9 @@ def get_dashboard_html() -> str:
       const stages = Array.from(stageMap.keys()).sort();
       const nodePositions = new Map();
 
-      const stageWidth = 240;
-      const nodeHeight = 60;
-      const nodeWidth = 180;
+      const stageWidth = 260;
+      const nodeHeight = 64;
+      const nodeWidth = 200;
       const startX = 60;
       const startY = 60;
 
@@ -1082,25 +1364,31 @@ def get_dashboard_html() -> str:
         const x = startX + stIdx * stageWidth;
         const nList = stageMap.get(st);
         nList.forEach((n, nIdx) => {
-          const y = startY + nIdx * (nodeHeight + 30);
+          const y = startY + nIdx * (nodeHeight + 36);
           nodePositions.set(n.id, { x, y, width: nodeWidth, height: nodeHeight, data: n });
         });
       });
 
-      // Defs for arrows
+      // Defs for arrows & markers
       const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
       defs.innerHTML = `
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
         </marker>
         <marker id="arrow-art" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b" />
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399" />
+        </marker>
+        <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8" />
+        </marker>
+        <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399" />
         </marker>
       `;
-      svg.appendChild(defs);
+      viewport.appendChild(defs);
 
       // Render Edges
-      tree.edges.forEach(e => {
+      tree.edges.forEach((e, idx) => {
         const src = nodePositions.get(e.source);
         const tgt = nodePositions.get(e.target);
         if (src && tgt) {
@@ -1112,21 +1400,30 @@ def get_dashboard_html() -> str:
           const mx = (sx + tx) / 2;
 
           const isArt = e.type && e.type.includes('artifact');
+          path.setAttribute('id', `edge-${idx}`);
+          path.setAttribute('data-source', e.source);
+          path.setAttribute('data-target', e.target);
+          path.setAttribute('class', 'dag-edge');
           path.setAttribute('d', `M ${sx} ${sy} C ${mx} ${sy}, ${mx} ${ty}, ${tx} ${ty}`);
           path.setAttribute('fill', 'none');
-          path.setAttribute('stroke', isArt ? '#f59e0b' : '#64748b');
+          path.setAttribute('stroke', isArt ? '#34d399' : '#64748b');
           path.setAttribute('stroke-width', isArt ? '1.5' : '2');
           path.setAttribute('marker-end', isArt ? 'url(#arrow-art)' : 'url(#arrow)');
           if (isArt) path.setAttribute('stroke-dasharray', '4');
-          svg.appendChild(path);
+          viewport.appendChild(path);
         }
       });
 
       // Render Nodes
       nodePositions.forEach((pos, id) => {
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        g.setAttribute('class', 'node-box');
-        g.onclick = () => showNodeDetails(pos.data);
+        g.setAttribute('class', 'node-group');
+        g.setAttribute('id', `node-${id}`);
+        g.setAttribute('data-id', id);
+        g.onclick = (ev) => {
+          ev.stopPropagation();
+          selectNode(id, pos.data);
+        };
 
         const isArtifact = pos.data.node_type === 'artifact';
         const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -1135,39 +1432,167 @@ def get_dashboard_html() -> str:
         rect.setAttribute('width', pos.width);
         rect.setAttribute('height', pos.height);
         rect.setAttribute('rx', '8');
-        rect.setAttribute('fill', isArtifact ? '#1e1b4b' : '#1e293b');
-        rect.setAttribute('stroke', isArtifact ? '#f59e0b' : '#38bdf8');
+        rect.setAttribute('fill', isArtifact ? '#064e3b' : '#1e293b');
+        rect.setAttribute('stroke', isArtifact ? '#34d399' : '#38bdf8');
         rect.setAttribute('stroke-width', '1.5');
         g.appendChild(rect);
 
         const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        text.setAttribute('x', pos.x + 10);
-        text.setAttribute('y', pos.y + 24);
+        text.setAttribute('x', pos.x + 12);
+        text.setAttribute('y', pos.y + 26);
         text.setAttribute('fill', '#f8fafc');
         text.setAttribute('font-size', '12');
         text.setAttribute('font-weight', '600');
-        text.textContent = (pos.data.label || id).substring(0, 20);
+        text.textContent = (pos.data.label || id).substring(0, 22);
         g.appendChild(text);
 
         const subText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        subText.setAttribute('x', pos.x + 10);
-        subText.setAttribute('y', pos.y + 44);
+        subText.setAttribute('x', pos.x + 12);
+        subText.setAttribute('y', pos.y + 48);
         subText.setAttribute('fill', '#94a3b8');
         subText.setAttribute('font-size', '10');
-        subText.textContent = isArtifact ? 'Artifact' : (pos.data.agent_name || pos.data.agent_id || '');
+        subText.textContent = isArtifact ? 'Artifact (CAS)' : (pos.data.agent_name || pos.data.agent_id || '');
         g.appendChild(subText);
 
-        svg.appendChild(g);
+        viewport.appendChild(g);
+      });
+
+      updateViewportTransform();
+    }
+
+    function selectNode(nodeId, nodeData) {
+      selectedNodeId = nodeId;
+      applyCausalConeHighlight(nodeId);
+      showNodeDetails(nodeData);
+    }
+
+    function applyCausalConeHighlight(targetId) {
+      if (!currentTreeData) return;
+
+      // 1. Ancestors BFS
+      const inEdgesMap = new Map();
+      const outEdgesMap = new Map();
+      currentTreeData.edges.forEach(e => {
+        if (!inEdgesMap.has(e.target)) inEdgesMap.set(e.target, []);
+        inEdgesMap.get(e.target).push(e.source);
+        if (!outEdgesMap.has(e.source)) outEdgesMap.set(e.source, []);
+        outEdgesMap.get(e.source).push(e.target);
+      });
+
+      const ancestors = new Set();
+      const qIn = [targetId];
+      while (qIn.length > 0) {
+        const curr = qIn.shift();
+        (inEdgesMap.get(curr) || []).forEach(parent => {
+          if (!ancestors.has(parent) && parent !== targetId) {
+            ancestors.add(parent);
+            qIn.push(parent);
+          }
+        });
+      }
+
+      // 2. Descendants BFS
+      const descendants = new Set();
+      const qOut = [targetId];
+      while (qOut.length > 0) {
+        const curr = qOut.shift();
+        (outEdgesMap.get(curr) || []).forEach(child => {
+          if (!descendants.has(child) && child !== targetId) {
+            descendants.add(child);
+            qOut.push(child);
+          }
+        });
+      }
+
+      // 3. Apply Node Classes
+      document.querySelectorAll('.node-group').forEach(el => {
+        const id = el.getAttribute('data-id');
+        el.classList.remove('node-dimmed', 'node-ancestor', 'node-descendant', 'node-focused');
+        if (id === targetId) {
+          el.classList.add('node-focused');
+        } else if (ancestors.has(id)) {
+          el.classList.add('node-ancestor');
+        } else if (descendants.has(id)) {
+          el.classList.add('node-descendant');
+        } else {
+          el.classList.add('node-dimmed');
+        }
+      });
+
+      // 4. Apply Edge Classes
+      document.querySelectorAll('.dag-edge').forEach(edge => {
+        const src = edge.getAttribute('data-source');
+        const tgt = edge.getAttribute('data-target');
+        edge.classList.remove('edge-dimmed', 'edge-highlight-ancestor', 'edge-highlight-descendant');
+
+        if ((ancestors.has(src) || src === targetId) && (ancestors.has(tgt) || tgt === targetId)) {
+          edge.classList.add('edge-highlight-ancestor');
+        } else if ((descendants.has(src) || src === targetId) && (descendants.has(tgt) || tgt === targetId)) {
+          edge.classList.add('edge-highlight-descendant');
+        } else {
+          edge.classList.add('edge-dimmed');
+        }
       });
     }
+
+    function clearCausalSelection() {
+      selectedNodeId = null;
+      document.querySelectorAll('.node-group').forEach(el => {
+        el.classList.remove('node-dimmed', 'node-ancestor', 'node-descendant', 'node-focused');
+      });
+      document.querySelectorAll('.dag-edge').forEach(edge => {
+        edge.classList.remove('edge-dimmed', 'edge-highlight-ancestor', 'edge-highlight-descendant');
+      });
+    }
+
+    function zoomGraph(factor) {
+      zoomLevel = Math.max(0.2, Math.min(3.0, zoomLevel * factor));
+      updateViewportTransform();
+    }
+
+    function resetGraphView() {
+      zoomLevel = 1.0;
+      panX = 40;
+      panY = 40;
+      updateViewportTransform();
+      clearCausalSelection();
+    }
+
+    function updateViewportTransform() {
+      const vp = document.getElementById('dagViewport');
+      if (vp) {
+        vp.setAttribute('transform', `translate(${panX}, ${panY}) scale(${zoomLevel})`);
+      }
+    }
+
+    // Pan & Zoom Event Listeners
+    const gw = document.getElementById('graphWrapper');
+    gw.onmousedown = (e) => {
+      if (e.target.closest('.canvas-toolbar') || e.target.closest('.causal-legend')) return;
+      isPanning = true;
+      startPanX = e.clientX - panX;
+      startPanY = e.clientY - panY;
+    };
+    window.onmousemove = (e) => {
+      if (!isPanning) return;
+      panX = e.clientX - startPanX;
+      panY = e.clientY - startPanY;
+      updateViewportTransform();
+    };
+    window.onmouseup = () => { isPanning = false; };
+    gw.onwheel = (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      zoomGraph(factor);
+    };
 
     function showNodeDetails(node) {
       document.getElementById('detailDrawer').style.display = 'flex';
       const body = document.getElementById('drawerBody');
       body.innerHTML = `
-        <div style="font-weight:700; font-size:0.95rem; color:#38bdf8;">${node.label || node.id}</div>
+        <div style="font-weight:700; font-size:0.95rem; color:var(--accent-cyan);">${node.label || node.id}</div>
         <div style="font-size:0.8rem; color:var(--text-muted);">種別: <strong>${node.node_type || 'event'}</strong> | Stage: <strong>${node.stage_id}</strong></div>
-        <div style="font-size:0.8rem; color:var(--text-muted);">Agent: <strong>${node.agent_name || node.agent_id}</strong></div>
+        <div style="font-size:0.8rem; color:var(--text-muted);">Agent: <strong>${node.agent_name || node.agent_id || 'System'}</strong></div>
         <div style="font-size:0.8rem; color:var(--text-muted);">状態: <span class="badge badge-${node.status}">${node.status}</span></div>
         <div class="sidebar-title" style="margin-top:8px;">JSON ペイロード</div>
         <div class="json-box">${JSON.stringify(node, null, 2)}</div>
@@ -1179,3 +1604,4 @@ def get_dashboard_html() -> str:
 </body>
 </html>
 """
+
