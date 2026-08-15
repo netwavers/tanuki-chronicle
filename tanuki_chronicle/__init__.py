@@ -40,6 +40,7 @@ from .logger import (
 )
 from .trace import TraceAnalyzer
 from .tree import ChronicleTree
+from .vault import VaultExporter, generate_tanuki_hash
 
 __version__ = "0.1.0"
 
@@ -73,4 +74,6 @@ __all__ = [
     "set_current_logger",
     "TraceAnalyzer",
     "ChronicleTree",
+    "VaultExporter",
+    "generate_tanuki_hash",
 ]

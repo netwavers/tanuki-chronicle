@@ -14,6 +14,7 @@ from .models import EventType, EventStatus
 from .storage import get_storage
 from .trace import TraceAnalyzer
 from .tree import ChronicleTree
+from .vault import VaultExporter
 
 
 def main() -> None:
@@ -82,6 +83,40 @@ def main() -> None:
     # verify command
     verify_parser = subparsers.add_parser("verify", help="Verify trace integrity and DAG validity")
     verify_parser.add_argument("run_id", help="Run ID")
+
+    # export-devlog command
+    devlog_parser = subparsers.add_parser("export-devlog", help="Export trace as Format v2 Devlog to Documents Vault")
+    devlog_parser.add_argument("run_id", help="Run ID")
+    devlog_parser.add_argument("--title", required=True, help="Devlog Title")
+    devlog_parser.add_argument("--summary", help="Summary text")
+    devlog_parser.add_argument("--change", action="append", dest="changes", help="Change item(s)")
+    devlog_parser.add_argument("--verify", help="Verification text")
+    devlog_parser.add_argument("--decisions", help="Decisions and constraints text")
+    devlog_parser.add_argument("--next", action="append", dest="next_steps", help="Next step(s)")
+    devlog_parser.add_argument("--scope", default="PyProjects", help="Scope identifier")
+    devlog_parser.add_argument("--session-type", default="実装", choices=["実装", "調査", "運用", "ドキュメント"])
+    devlog_parser.add_argument("--no-index", action="store_true", help="Do not update Devlog_Index.md")
+    devlog_parser.add_argument("--compile", action="store_true", help="Trigger tanuki-compiler after export")
+    devlog_parser.add_argument("--vault-dir", help="Documents Vault directory path")
+
+    # export-telemetry command
+    telemetry_parser = subparsers.add_parser("export-telemetry", help="Export trace metrics as Telemetry JSON")
+    telemetry_parser.add_argument("run_id", help="Run ID")
+    telemetry_parser.add_argument("--vault-dir", help="Documents Vault directory path")
+
+    # sync-vault command
+    sync_parser = subparsers.add_parser("sync-vault", help="Export both Devlog and Telemetry and trigger compiler")
+    sync_parser.add_argument("run_id", help="Run ID")
+    sync_parser.add_argument("--title", required=True, help="Devlog Title")
+    sync_parser.add_argument("--summary", help="Summary text")
+    sync_parser.add_argument("--change", action="append", dest="changes", help="Change item(s)")
+    sync_parser.add_argument("--verify", help="Verification text")
+    sync_parser.add_argument("--decisions", help="Decisions and constraints text")
+    sync_parser.add_argument("--next", action="append", dest="next_steps", help="Next step(s)")
+    sync_parser.add_argument("--scope", default="PyProjects", help="Scope identifier")
+    sync_parser.add_argument("--session-type", default="実装", choices=["実装", "調査", "運用", "ドキュメント"])
+    sync_parser.add_argument("--compile", action="store_true", default=True, help="Trigger tanuki-compiler (default: True)")
+    sync_parser.add_argument("--vault-dir", help="Documents Vault directory path")
 
     args = parser.parse_args()
 
@@ -165,6 +200,67 @@ def main() -> None:
             leaves = analyzer.get_leaves()
             print(f"Roots: {len(roots)}, Leaves: {len(leaves)}")
             print("Status: VALID")
+
+        elif args.command == "export-devlog":
+            analyzer = TraceAnalyzer.from_storage(storage, args.run_id)
+            if analyzer.event_count == 0:
+                print(f"No events found for run '{args.run_id}'.")
+                sys.exit(1)
+            exporter = VaultExporter(vault_dir=args.vault_dir)
+            out_file = exporter.export_devlog(
+                trace_or_analyzer=analyzer,
+                title=args.title,
+                summary=args.summary,
+                changes=args.changes,
+                verify=args.verify,
+                decisions=args.decisions,
+                next_steps=args.next_steps,
+                scope=args.scope,
+                session_type=args.session_type,
+                update_index=not args.no_index,
+                run_compiler=args.compile,
+            )
+            print(f"🐾 Exported Devlog: {out_file}")
+
+        elif args.command == "export-telemetry":
+            analyzer = TraceAnalyzer.from_storage(storage, args.run_id)
+            if analyzer.event_count == 0:
+                print(f"No events found for run '{args.run_id}'.")
+                sys.exit(1)
+            exporter = VaultExporter(vault_dir=args.vault_dir)
+            out_file = exporter.export_telemetry(analyzer)
+            print(f"📊 Exported Telemetry: {out_file}")
+
+        elif args.command == "sync-vault":
+            analyzer = TraceAnalyzer.from_storage(storage, args.run_id)
+            if analyzer.event_count == 0:
+                print(f"No events found for run '{args.run_id}'.")
+                sys.exit(1)
+            exporter = VaultExporter(vault_dir=args.vault_dir)
+            devlog_file = exporter.export_devlog(
+                trace_or_analyzer=analyzer,
+                title=args.title,
+                summary=args.summary,
+                changes=args.changes,
+                verify=args.verify,
+                decisions=args.decisions,
+                next_steps=args.next_steps,
+                scope=args.scope,
+                session_type=args.session_type,
+                update_index=True,
+                run_compiler=False,
+            )
+            telemetry_file = exporter.export_telemetry(analyzer)
+            print(f"🐾 Exported Devlog: {devlog_file}")
+            print(f"📊 Exported Telemetry: {telemetry_file}")
+
+            if args.compile:
+                print("⚡ Triggering TANUKI AST Knowledge Rebuild...")
+                ok = exporter.trigger_compiler()
+                if ok:
+                    print("✓ TANUKI Rebuild complete!")
+                else:
+                    print("⚠️ TANUKI Rebuild skipped or completed with warnings.")
 
     finally:
         storage.close()
