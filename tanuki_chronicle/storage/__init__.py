@@ -58,9 +58,19 @@ class DualStorageBackend(StorageBackend):
     def list_runs(self) -> List[str]:
         return self.sqlite.list_runs()
 
+    def get_run_summaries(self) -> List[Dict[str, Any]]:
+        return self.sqlite.get_run_summaries()
+
+    def get_tree(self, run_id: str) -> Dict[str, Any]:
+        return self.sqlite.get_tree(run_id)
+
+    def get_artifact_lineage(self, artifact_id: str, run_id: Optional[str] = None) -> Dict[str, Any]:
+        return self.sqlite.get_artifact_lineage(artifact_id, run_id=run_id)
+
     def close(self) -> None:
         self.jsonl.close()
         self.sqlite.close()
+
 
 
 def get_storage(

@@ -41,6 +41,8 @@ from .logger import (
 from .trace import TraceAnalyzer
 from .tree import ChronicleTree
 from .vault import VaultExporter, generate_tanuki_hash
+from .server import ChronicleServer, ChronicleAPIHandler, create_fastapi_app
+from .graph_protocol import GraphProtocolEngine
 
 __version__ = "0.1.0"
 
@@ -76,4 +78,10 @@ __all__ = [
     "ChronicleTree",
     "VaultExporter",
     "generate_tanuki_hash",
+    "ChronicleServer",
+    "ChronicleAPIHandler",
+    "create_fastapi_app",
+    "GraphProtocolEngine",
 ]
+
+

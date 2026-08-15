@@ -38,8 +38,18 @@ def main() -> None:
         default=".chronicle/chronicle.db",
         help="SQLite database path (default: .chronicle/chronicle.db)",
     )
+    parser.add_argument(
+        "--artifacts-dir",
+        default=".chronicle/artifacts",
+        help="Artifacts CAS directory (default: .chronicle/artifacts)",
+    )
 
     subparsers = parser.add_subparsers(dest="command", help="Sub-commands")
+
+    # serve command
+    serve_parser = subparsers.add_parser("serve", help="Start local World Tree API & Dashboard server")
+    serve_parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1)")
+    serve_parser.add_argument("--port", type=int, default=8000, help="Port to listen on (default: 8000)")
 
     # runs command
     subparsers.add_parser("runs", help="List all recorded run IDs")
@@ -186,6 +196,22 @@ def main() -> None:
             )
             print(f"Event recorded successfully: {ev.event_id}")
 
+        elif args.command == "serve":
+            from .server import ChronicleServer
+            cas = CASStore(base_dir=args.artifacts_dir)
+            server = ChronicleServer(
+                host=args.host,
+                port=args.port,
+                storage=storage,
+                cas=cas,
+            )
+            print(f"🌳 TANUKI Chronicle World Tree API & Dashboard starting...")
+            print(f"   - Local Dashboard:  http://{args.host}:{server.port}/")
+            print(f"   - REST API Base:    http://{args.host}:{server.port}/api/runs")
+            print(f"   - Storage Backend:  {storage.__class__.__name__}")
+            print(f"   - Press Ctrl+C to terminate.")
+            server.start(block=True)
+
         elif args.command == "verify":
             analyzer = TraceAnalyzer.from_storage(storage, args.run_id)
             print(f"Verifying Run: {args.run_id} ({analyzer.event_count} events)")
@@ -268,3 +294,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
