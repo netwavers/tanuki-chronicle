@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TANUKI Chronicle - 仮説世界樹 Web Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-elevated: #1e293b;
+      --bg-surface-glass: rgba(15, 23, 42, 0.82);
+      --border-subtle: #334155;
+      --border-focus: #06b6d4;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      
+      --accent-cyan: #06b6d4;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-indigo: #6366f1;
+      --accent-purple: #a855f7;
+      
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header */
+    header {
+      height: 60px;
+      background: var(--bg-surface-glass);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      font-size: 24px;
+      filter: drop-shadow(0 0 8px rgba(6, 182, 212, 0.4));
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .brand-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .select-input, .btn {
+      background: var(--bg-surface-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      outline: none;
+    }
+
+    .select-input:hover, .btn:hover {
+      border-color: var(--accent-cyan);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0891b2, #06b6d4);
+      color: #fff;
+      font-weight: 600;
+      border: none;
+      box-shadow: 0 2px 8px rgba(6, 182, 212, 0.3);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff;
+      font-weight: 600;
+      border: none;
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #e11d48, #f43f5e);
+      color: #fff;
+      font-weight: 600;
+      border: none;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: rgba(16, 185, 129, 0.1);
+      color: var(--accent-emerald);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 6px var(--accent-emerald);
+    }
+
+    /* Main Container Layout */
+    .app-main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Left Sidebar: Worldlines / Branches */
+    .sidebar-branches {
+      width: 280px;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      z-index: 20;
+    }
+
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sidebar-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .branch-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .branch-card {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .branch-card::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--branch-color, var(--accent-cyan));
+    }
+
+    .branch-card:hover {
+      border-color: var(--branch-color, var(--accent-cyan));
+      transform: translateX(2px);
+    }
+
+    .branch-card.active {
+      border-color: var(--branch-color, var(--accent-cyan));
+      background: rgba(30, 41, 59, 0.9);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .branch-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .branch-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .branch-badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .badge-active { background: rgba(6, 182, 212, 0.15); color: var(--accent-cyan); }
+    .badge-converged { background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald); }
+    .badge-falsified { background: rgba(244, 63, 94, 0.15); color: var(--accent-rose); }
+    .badge-merged { background: rgba(168, 85, 247, 0.15); color: var(--accent-purple); }
+
+    .branch-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Center Stage: World Tree Canvas */
+    .tree-stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 50%, #0d1527 0%, #080c16 100%);
+    }
+
+    #tree-svg-container {
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #tree-svg-container:active {
+      cursor: grabbing;
+    }
+
+    /* Floating Toolbar on Canvas */
+    .canvas-toolbar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      gap: 8px;
+      background: var(--bg-surface-glass);
+      backdrop-filter: blur(8px);
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      z-index: 10;
+    }
+
+    .tool-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tool-btn:hover {
+      background: var(--bg-surface-elevated);
+      color: var(--accent-cyan);
+    }
+
+    /* Right Dock: Inspector & Replay & Causal Diff */
+    .dock-panel {
+      width: 440px;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      z-index: 20;
+    }
+
+    .dock-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface-elevated);
+    }
+
+    .dock-tab {
+      flex: 1;
+      text-align: center;
+      padding: 12px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .dock-tab:hover {
+      color: var(--text-main);
+    }
+
+    .dock-tab.active {
+      color: var(--accent-cyan);
+      border-bottom-color: var(--accent-cyan);
+      background: var(--bg-surface);
+    }
+
+    .dock-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Inspector Views */
+    .panel-section {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 100px 1fr;
+      gap: 8px 12px;
+      font-size: 12px;
+    }
+
+    .kv-key {
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+
+    .kv-val {
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      word-break: break-all;
+    }
+
+    .code-block {
+      background: #090d16;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #38bdf8;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      max-height: 200px;
+    }
+
+    /* Replay Player Controls */
+    .replay-player {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .replay-bar {
+      height: 6px;
+      background: var(--bg-base);
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .replay-progress {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald));
+      width: 0%;
+      transition: width 0.2s ease;
+    }
+
+    .replay-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Modal Styling */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 520px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      background: var(--bg-surface-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .modal-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .form-input, .form-textarea {
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 8px 12px;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .form-input:focus, .form-textarea:focus {
+      border-color: var(--accent-cyan);
+    }
+
+    .form-textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+
+    .modal-footer {
+      padding: 14px 20px;
+      background: var(--bg-surface-elevated);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* Node SVG Styling */
+    .tree-edge {
+      stroke: #334155;
+      stroke-width: 2px;
+      fill: none;
+      transition: stroke 0.2s;
+    }
+
+    .tree-edge.active-branch {
+      stroke: var(--edge-color, var(--accent-cyan));
+      stroke-width: 2.5px;
+    }
+
+    .tree-node-group {
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .tree-node-group:hover {
+      transform: scale(1.06);
+    }
+
+    .tree-node-rect {
+      rx: 8;
+      ry: 8;
+      stroke-width: 1.5px;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.4));
+    }
+
+    .tree-node-group.selected .tree-node-rect {
+      stroke: #fff !important;
+      stroke-width: 2.5px !important;
+      filter: drop-shadow(0 0 10px var(--node-color, var(--accent-cyan)));
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <div class="brand-logo">🌳</div>
+      <div>
+        <div class="brand-title">TANUKI Chronicle</div>
+        <div class="brand-subtitle">Hypothesis World Tree Engine (Stage 9)</div>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <div class="control-group">
+        <label for="run-select" style="font-size: 12px; color: var(--text-dim);">Run ID:</label>
+        <select id="run-select" class="select-input">
+          <option value="">Loading runs...</option>
+        </select>
+      </div>
+
+      <button id="btn-refresh" class="btn" title="Refresh Tree Data">🔄 読込更新</button>
+
+      <div class="status-pill">
+        <div class="status-dot"></div>
+        <span id="sse-status">Live Connected</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- App Main -->
+  <div class="app-main">
+    <!-- Left Sidebar: Branches -->
+    <aside class="sidebar-branches">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Worldlines (世界線一覧)</span>
+        <button id="btn-open-fork" class="btn btn-primary" style="font-size: 11px; padding: 4px 8px;">+ 新規分岐</button>
+      </div>
+      <div id="branch-list-container" class="branch-list">
+        <!-- Injected via JS -->
+      </div>
+    </aside>
+
+    <!-- Center Stage: SVG World Tree Canvas -->
+    <main class="tree-stage">
+      <div class="canvas-toolbar">
+        <button id="btn-zoom-in" class="tool-btn" title="Zoom In">🔍+</button>
+        <button id="btn-zoom-out" class="tool-btn" title="Zoom Out">🔍-</button>
+        <button id="btn-zoom-reset" class="tool-btn" title="Reset View">⟲ リセット</button>
+        <div style="width: 1px; height: 16px; background: var(--border-subtle); margin: 0 4px;"></div>
+        <button id="btn-filter-all" class="tool-btn active">全世界線</button>
+        <button id="btn-filter-active-branch" class="tool-btn">選択ブランチのみ</button>
+      </div>
+
+      <svg id="tree-svg-container"></svg>
+    </main>
+
+    <!-- Right Dock: Inspector / Diff / Replay / Artifacts -->
+    <aside class="dock-panel">
+      <div class="dock-tabs">
+        <div class="dock-tab active" data-tab="tab-inspector">ノード詳細</div>
+        <div class="dock-tab" data-tab="tab-replay">Replay 再現</div>
+        <div class="dock-tab" data-tab="tab-diff">因果差分 (LCA)</div>
+        <div class="dock-tab" data-tab="tab-artifacts">成果物系譜</div>
+        <div class="dock-tab" data-tab="tab-worldlines">世界線ダイジェスト</div>
+      </div>
+
+      <div class="dock-content">
+        <!-- Inspector Tab -->
+        <div id="tab-inspector" class="tab-pane active">
+          <div class="panel-section">
+            <div class="section-title">
+              <span>Selected Node</span>
+              <span id="node-status-badge" class="branch-badge badge-active">SUCCESS</span>
+            </div>
+            <div class="kv-grid">
+              <span class="kv-key">Event ID:</span>
+              <span id="detail-event-id" class="kv-val">-</span>
+              <span class="kv-key">Event Type:</span>
+              <span id="detail-event-type" class="kv-val" style="color: var(--accent-cyan);">-</span>
+              <span class="kv-key">Branch:</span>
+              <span id="detail-branch-id" class="kv-val" style="color: var(--accent-emerald);">-</span>
+              <span class="kv-key">Stage:</span>
+              <span id="detail-stage-id" class="kv-val">-</span>
+              <span class="kv-key">Agent:</span>
+              <span id="detail-agent" class="kv-val">-</span>
+              <span class="kv-key">Timestamp:</span>
+              <span id="detail-timestamp" class="kv-val">-</span>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Causal Actions</div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button id="btn-node-fork" class="btn btn-primary" style="flex: 1;">🌿 ここから仮説分岐 (Fork)</button>
+              <button id="btn-node-replay" class="btn" style="flex: 1;">▶ ここまでReplay</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Tool Payload / Inputs</div>
+            <pre id="detail-tool-payload" class="code-block">No tool invocation recorded for this node.</pre>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Associated Artifacts (CAS)</div>
+            <div id="detail-artifacts-list" style="display: flex; flex-direction: column; gap: 6px; font-size: 12px;">
+              <span style="color: var(--text-dim);">No output artifacts produced.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Replay Tab -->
+        <div id="tab-replay" class="tab-pane" style="display: none;">
+          <div class="panel-section replay-player">
+            <div class="section-title">Replay Session Engine</div>
+            <div class="replay-bar">
+              <div id="replay-progress-bar" class="replay-progress"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim);">
+              <span id="replay-current-step">Step: 0 / 0</span>
+              <span id="replay-mode-badge" style="color: var(--accent-cyan);">VIRTUAL DETERMINISTIC</span>
+            </div>
+
+            <div class="replay-actions">
+              <button id="btn-replay-prev" class="btn">⏮ 前へ</button>
+              <button id="btn-replay-play" class="btn btn-primary">▶ 再生 / 次へ</button>
+              <button id="btn-replay-pause" class="btn">⏸ 一時停止</button>
+              <button id="btn-replay-reset" class="btn">⟲ リセット</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Replay Mode Selection</div>
+            <div style="display: flex; gap: 10px; font-size: 12px;">
+              <label><input type="radio" name="replay-mode" value="virtual_deterministic" checked> Virtual CAS (副作用ゼロ)</label>
+              <label><input type="radio" name="replay-mode" value="live_divergence"> Live Fork (実分岐探索)</label>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Active Replay Event Preview</div>
+            <pre id="replay-event-preview" class="code-block">No active replay step.</pre>
+          </div>
+        </div>
+
+        <!-- Causal Diff Tab -->
+        <div id="tab-diff" class="tab-pane" style="display: none;">
+          <div class="panel-section">
+            <div class="section-title">Compare Worldlines (ブランチ間比較)</div>
+            <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+              <select id="diff-branch-a" class="select-input" style="flex: 1;"></select>
+              <span style="display: flex; align-items: center; color: var(--text-dim);">vs</span>
+              <select id="diff-branch-b" class="select-input" style="flex: 1;"></select>
+            </div>
+            <button id="btn-calc-diff" class="btn btn-primary" style="width: 100%;">⚡ 因果差分 & LCA を算出</button>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Lowest Common Ancestor (LCA)</div>
+            <div id="diff-lca-result" style="font-size: 12px; font-family: var(--font-mono); color: var(--accent-cyan);">-</div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Artifact Differentials</div>
+            <div id="diff-artifacts-result" style="font-size: 12px; display: flex; flex-direction: column; gap: 6px;">
+              <span style="color: var(--text-dim);">Select branches and click calculate.</span>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Branch Actions</div>
+            <div style="display: flex; gap: 8px;">
+              <button id="btn-open-merge" class="btn btn-success" style="flex: 1;">🤝 本流へ統合 (Merge)</button>
+              <button id="btn-open-falsify" class="btn btn-danger" style="flex: 1;">❌ 反証・棄却 (Falsify)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Artifacts Tab -->
+        <div id="tab-artifacts" class="tab-pane" style="display: none;">
+          <div class="panel-section">
+            <div class="section-title">Artifact Content Viewer</div>
+            <select id="artifact-select" class="select-input" style="width: 100%; margin-bottom: 10px;">
+              <option value="">Select Artifact Hash...</option>
+            </select>
+            <pre id="artifact-content-viewer" class="code-block" style="max-height: 400px;">Select an artifact to view content stored in CAS.</pre>
+          </div>
+        </div>
+
+        <!-- Worldlines Digest Tab -->
+        <div id="tab-worldlines" class="tab-pane" style="display: none; flex-direction: column; gap: 14px;">
+          <div class="panel-section">
+            <div class="section-title">
+              <span>Worldline Digest Differential</span>
+              <button id="btn-worldlines-replay" class="btn btn-primary" style="font-size: 11px; padding: 3px 8px;">⟲ Replay 再実行</button>
+            </div>
+            <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+              <select id="worldlines-run-select" class="select-input" style="flex: 1; font-size: 12px;"></select>
+              <button id="btn-worldlines-refresh" class="btn" style="padding: 4px 8px;">🔄</button>
+            </div>
+            <div class="kv-grid" style="grid-template-columns: 100px 1fr; font-size: 11px;">
+              <span class="kv-key">LCA Event ID:</span>
+              <span id="wl-lca-id" class="kv-val" style="font-family: var(--font-mono); color: var(--accent-cyan);">-</span>
+              <span class="kv-key">Candidate CAS:</span>
+              <span id="wl-cas-id" class="kv-val" style="font-family: var(--font-mono);">-</span>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Differential Metrics</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px;">
+              <div style="background: var(--bg-surface-elevated); padding: 8px; border-radius: 6px; border: 1px solid var(--border-subtle);">
+                <div style="color: var(--text-dim); font-size: 10px;">Jaccard 記事選定類似度</div>
+                <div id="wl-jaccard-val" style="font-size: 16px; font-weight: 700; color: var(--accent-cyan);">-</div>
+              </div>
+              <div style="background: var(--bg-surface-elevated); padding: 8px; border-radius: 6px; border: 1px solid var(--border-subtle);">
+                <div style="color: var(--text-dim); font-size: 10px;">因果深度スコア Δ (β-α)</div>
+                <div id="wl-depth-delta" style="font-size: 16px; font-weight: 700; color: var(--accent-emerald);">-</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section" style="flex: 1; overflow-y: auto;">
+            <div style="display: flex; gap: 10px; flex-direction: column;">
+              <!-- Alpha Card -->
+              <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 6px; padding: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-weight: 600; font-size: 13px; color: var(--accent-emerald);">🐾 世界線α: 天知たぬき</span>
+                  <span class="branch-badge" style="background: rgba(16, 185, 129, 0.2); color: var(--accent-emerald);">Standard (T=0.8)</span>
+                </div>
+                <div id="wl-alpha-items" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+                  <span style="color: var(--text-dim);">No items loaded.</span>
+                </div>
+              </div>
+
+              <!-- Beta Card -->
+              <div style="background: rgba(99, 102, 241, 0.05); border: 1px solid rgba(99, 102, 241, 0.3); border-radius: 6px; padding: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-weight: 600; font-size: 13px; color: var(--accent-indigo);">🔮 世界線β: 和賀江ほむら</span>
+                  <span class="branch-badge" style="background: rgba(99, 102, 241, 0.2); color: var(--accent-indigo);">Deep Reasoning (T=0.2)</span>
+                </div>
+                <div id="wl-beta-items" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+                  <span style="color: var(--text-dim);">No items loaded.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal: Fork Branch -->
+  <div id="modal-fork" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🌿 新規仮説世界線の派生 (Fork Branch)</div>
+        <button class="tool-btn btn-close-modal" style="font-size: 16px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">分岐元イベントID (Fork Point):</label>
+          <input type="text" id="fork-source-event-id" class="form-input" readonly>
+        </div>
+        <div class="form-group">
+          <label class="form-label">仮説タイトル (Hypothesis Label):</label>
+          <input type="text" id="fork-hypothesis-label" class="form-input" placeholder="例: EBNFパーサを先行適用してコンテキストを90%削減する仮説">
+        </div>
+        <div class="form-group">
+          <label class="form-label">仮説の詳細・検証基準 (Hypothesis Details):</label>
+          <textarea id="fork-hypothesis-details" class="form-textarea" placeholder="期待される効果、測定メトリクス、判定基準を入力"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">パラメータ差分 (JSON format):</label>
+          <input type="text" id="fork-modified-params" class="form-input" value='{"search_algorithm": "bfs", "strict_validation": true}'>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-close-modal">キャンセル</button>
+        <button id="btn-submit-fork" class="btn btn-primary">分岐を確定 (Fork Branch)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Falsify Branch -->
+  <div id="modal-falsify" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">❌ 仮説の反証・棄却 (Falsify Hypothesis)</div>
+        <button class="tool-btn btn-close-modal" style="font-size: 16px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">反証対象ブランチ:</label>
+          <input type="text" id="falsify-branch-id" class="form-input" readonly>
+        </div>
+        <div class="form-group">
+          <label class="form-label">反証の根拠・失敗理由 (Evidence Rationale):</label>
+          <textarea id="falsify-evidence-text" class="form-textarea" placeholder="ベンチマーク失敗、循環参照の発生、論理破綻等の反証理由を記述"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-close-modal">キャンセル</button>
+        <button id="btn-submit-falsify" class="btn btn-danger">仮説を反証済みに更新</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Merge Branch -->
+  <div id="modal-merge" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🤝 世界線の統合 (Causal Merge)</div>
+        <button class="tool-btn btn-close-modal" style="font-size: 16px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">マージ元ブランチ (Source):</label>
+          <input type="text" id="merge-source-branch-id" class="form-input" readonly>
+        </div>
+        <div class="form-group">
+          <label class="form-label">マージ先ブランチ (Target):</label>
+          <input type="text" id="merge-target-branch-id" class="form-input" value="main">
+        </div>
+        <div class="form-group">
+          <label class="form-label">統合の承認理由 (Decision Rationale):</label>
+          <textarea id="merge-rationale-text" class="form-textarea" placeholder="仮説検証に成功し、処理速度・品質が向上したため統合を承認する。"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-close-modal">キャンセル</button>
+        <button id="btn-submit-merge" class="btn btn-success">合流を確定 (Merge Worldline)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // App State
+    let currentRunId = null;
+    let traceData = null;
+    let branchesData = [];
+    let selectedEventId = null;
+    let selectedBranchId = 'main';
+    let filterActiveBranchOnly = false;
+    let replaySession = null;
+    let replayTimeline = [];
+
+    const BRANCH_COLORS = [
+      '#06b6d4', '#10b981', '#f59e0b', '#a855f7', '#f43f5e', '#ec4899', '#3b82f6', '#14b8a6'
+    ];
+
+    function getBranchColor(branchId, index = 0) {
+      if (branchId === 'main') return '#06b6d4';
+      let hash = 0;
+      for (let i = 0; i < branchId.length; i++) hash += branchId.charCodeAt(i);
+      return BRANCH_COLORS[Math.abs(hash) % BRANCH_COLORS.length];
+    }
+
+    // Initialize App
+    async function init() {
+      setupTabs();
+      setupModals();
+      setupZoomPan();
+      setupEventHandlers();
+      await loadRuns();
+      await loadWorldlinesHistory();
+      connectSSE();
+    }
+
+    async function loadRuns() {
+      try {
+        const res = await fetch('/api/runs');
+        const data = await res.json();
+        const select = document.getElementById('run-select');
+        select.innerHTML = '';
+        if (data.runs && data.runs.length > 0) {
+          data.runs.forEach(r => {
+            const opt = document.createElement('option');
+            opt.value = r;
+            opt.textContent = r;
+            select.appendChild(opt);
+          });
+          currentRunId = data.runs[0];
+          await loadRunData(currentRunId);
+        } else {
+          select.innerHTML = '<option value="">No runs found</option>';
+        }
+      } catch (err) {
+        console.error('Failed to load runs:', err);
+      }
+    }
+
+    async function loadRunData(runId) {
+      if (!runId) return;
+      try {
+        const [traceRes, branchRes] = await Promise.all([
+          fetch(`/api/tree/trace?run_id=${encodeURIComponent(runId)}`),
+          fetch(`/api/tree/branches?run_id=${encodeURIComponent(runId)}`)
+        ]);
+        traceData = await traceRes.json();
+        const bJson = await branchRes.json();
+        branchesData = bJson.branches || [];
+
+        renderBranches();
+        renderTree();
+        populateDiffSelects();
+        populateArtifactsSelect();
+      } catch (err) {
+        console.error('Failed to load run data:', err);
+      }
+    }
+
+    function renderBranches() {
+      const container = document.getElementById('branch-list-container');
+      container.innerHTML = '';
+
+      // Default main branch
+      const allBranches = [{
+        branch_id: 'main',
+        hypothesis_label: 'Main Trunk (本流・基盤世界線)',
+        status: 'active',
+        created_at: traceData && traceData.events && traceData.events[0] ? traceData.events[0].timestamp : ''
+      }, ...branchesData.filter(b => b.branch_id !== 'main')];
+
+      allBranches.forEach((b, idx) => {
+        const color = getBranchColor(b.branch_id, idx);
+        const card = document.createElement('div');
+        card.className = `branch-card ${b.branch_id === selectedBranchId ? 'active' : ''}`;
+        card.style.setProperty('--branch-color', color);
+        card.onclick = () => {
+          selectedBranchId = b.branch_id;
+          document.querySelectorAll('.branch-card').forEach(c => c.classList.remove('active'));
+          card.classList.add('active');
+          renderTree();
+        };
+
+        const statusClass = `badge-${b.status || 'active'}`;
+        card.innerHTML = `
+          <div class="branch-card-header">
+            <span class="branch-name" title="${b.hypothesis_label}">${b.hypothesis_label}</span>
+            <span class="branch-badge ${statusClass}">${b.status || 'active'}</span>
+          </div>
+          <div class="branch-meta">ID: ${b.branch_id}</div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // Render DAG Tree via SVG
+    function renderTree() {
+      const svg = document.getElementById('tree-svg-container');
+      svg.innerHTML = '';
+      if (!traceData || !traceData.events || traceData.events.length === 0) return;
+
+      let events = traceData.events;
+      if (filterActiveBranchOnly && selectedBranchId) {
+        events = events.filter(e => (e.world_tree && e.world_tree.branch_id === selectedBranchId) || (!e.world_tree && selectedBranchId === 'main'));
+      }
+
+      const nodeWidth = 140;
+      const nodeHeight = 44;
+      const xSpacing = 180;
+      const ySpacing = 80;
+
+      // Group events by stage or depth
+      const eventMap = new Map();
+      const coords = new Map();
+
+      traceData.events.forEach((ev, i) => {
+        eventMap.set(ev.event_id, ev);
+      });
+
+      // Simple Layered Layout
+      const stageGroups = {};
+      traceData.events.forEach((ev) => {
+        const sKey = String(ev.stage_id || '1');
+        if (!stageGroups[sKey]) stageGroups[sKey] = [];
+        stageGroups[sKey].push(ev);
+      });
+
+      let col = 0;
+      Object.keys(stageGroups).sort().forEach(sKey => {
+        const group = stageGroups[sKey];
+        group.forEach((ev, row) => {
+          const x = 60 + col * xSpacing;
+          const y = 60 + row * ySpacing;
+          coords.set(ev.event_id, { x, y, ev });
+        });
+        col++;
+      });
+
+      // Draw Edges
+      traceData.events.forEach(ev => {
+        const target = coords.get(ev.event_id);
+        if (!target) return;
+        (ev.parent_event_ids || []).forEach(pid => {
+          const source = coords.get(pid);
+          if (source) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const d = `M ${source.x + nodeWidth} ${source.y + nodeHeight / 2} C ${source.x + nodeWidth + 30} ${source.y + nodeHeight / 2}, ${target.x - 30} ${target.y + nodeHeight / 2}, ${target.x} ${target.y + nodeHeight / 2}`;
+            path.setAttribute('d', d);
+            path.setAttribute('class', 'tree-edge');
+            const branchId = ev.world_tree ? ev.world_tree.branch_id : 'main';
+            if (branchId === selectedBranchId) {
+              path.classList.add('active-branch');
+              path.style.setProperty('--edge-color', getBranchColor(branchId));
+            }
+            svg.appendChild(path);
+          }
+        });
+      });
+
+      // Draw Nodes
+      coords.forEach(({ x, y, ev }) => {
+        const branchId = ev.world_tree ? ev.world_tree.branch_id : 'main';
+        const color = getBranchColor(branchId);
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', `tree-node-group ${selectedEventId === ev.event_id ? 'selected' : ''}`);
+        g.setAttribute('transform', `translate(${x}, ${y})`);
+        g.style.setProperty('--node-color', color);
+
+        g.onclick = () => selectNode(ev.event_id);
+
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('width', nodeWidth);
+        rect.setAttribute('height', nodeHeight);
+        rect.setAttribute('class', 'tree-node-rect');
+        rect.setAttribute('fill', '#0f172a');
+        rect.setAttribute('stroke', color);
+
+        const textType = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        textType.setAttribute('x', 10);
+        textType.setAttribute('y', 18);
+        textType.setAttribute('fill', color);
+        textType.setAttribute('font-size', '11px');
+        textType.setAttribute('font-weight', '600');
+        textType.textContent = ev.event_type.length > 16 ? ev.event_type.slice(0, 15) + '…' : ev.event_type;
+
+        const textId = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        textId.setAttribute('x', 10);
+        textId.setAttribute('y', 34);
+        textId.setAttribute('fill', '#94a3b8');
+        textId.setAttribute('font-size', '10px');
+        textId.setAttribute('font-family', 'monospace');
+        textId.textContent = `E_${ev.event_id.slice(0, 8)} (${ev.stage_id})`;
+
+        g.appendChild(rect);
+        g.appendChild(textType);
+        g.appendChild(textId);
+        svg.appendChild(g);
+      });
+
+      if (!selectedEventId && traceData.events.length > 0) {
+        selectNode(traceData.events[traceData.events.length - 1].event_id);
+      }
+    }
+
+    function selectNode(eventId) {
+      selectedEventId = eventId;
+      document.querySelectorAll('.tree-node-group').forEach(el => el.classList.remove('selected'));
+      renderTree();
+
+      const ev = traceData.events.find(e => e.event_id === eventId);
+      if (!ev) return;
+
+      document.getElementById('detail-event-id').textContent = ev.event_id;
+      document.getElementById('detail-event-type').textContent = ev.event_type;
+      document.getElementById('detail-branch-id').textContent = (ev.world_tree && ev.world_tree.branch_id) || 'main';
+      document.getElementById('detail-stage-id').textContent = ev.stage_id;
+      document.getElementById('detail-agent').textContent = ev.agent_name || ev.agent_id;
+      document.getElementById('detail-timestamp').textContent = new Date(ev.timestamp).toLocaleTimeString();
+      document.getElementById('node-status-badge').textContent = ev.status;
+
+      // Tool Payload
+      const toolBox = document.getElementById('detail-tool-payload');
+      if (ev.tool_call) {
+        toolBox.textContent = JSON.stringify(ev.tool_call, null, 2);
+      } else {
+        toolBox.textContent = 'No tool call recorded for this step.';
+      }
+
+      // Artifacts List
+      const artContainer = document.getElementById('detail-artifacts-list');
+      artContainer.innerHTML = '';
+      if (ev.output_artifact_ids && ev.output_artifact_ids.length > 0) {
+        ev.output_artifact_ids.forEach(aid => {
+          const item = document.createElement('div');
+          item.style.cssText = 'padding: 6px; background: #090d16; border-radius: 4px; font-family: monospace; color: #38bdf8; cursor: pointer;';
+          item.textContent = `📦 ${aid}`;
+          item.onclick = () => viewArtifact(aid);
+          artContainer.appendChild(item);
+        });
+      } else {
+        artContainer.innerHTML = '<span style="color: var(--text-dim);">No output artifacts produced.</span>';
+      }
+    }
+
+    // Tabs setup
+    function setupTabs() {
+      document.querySelectorAll('.dock-tab').forEach(tab => {
+        tab.onclick = () => {
+          document.querySelectorAll('.dock-tab').forEach(t => t.classList.remove('active'));
+          document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
+          tab.classList.add('active');
+          const paneId = tab.getAttribute('data-tab');
+          const pane = document.getElementById(paneId);
+          if (pane) pane.style.display = 'flex';
+        };
+      });
+    }
+
+    // Modals setup
+    function setupModals() {
+      document.querySelectorAll('.btn-close-modal').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('active'));
+        };
+      });
+
+      document.getElementById('btn-open-fork').onclick = () => {
+        document.getElementById('fork-source-event-id').value = selectedEventId || (traceData && traceData.events[0] ? traceData.events[0].event_id : '');
+        document.getElementById('modal-fork').classList.add('active');
+      };
+
+      document.getElementById('btn-node-fork').onclick = () => {
+        document.getElementById('fork-source-event-id').value = selectedEventId;
+        document.getElementById('modal-fork').classList.add('active');
+      };
+
+      document.getElementById('btn-open-falsify').onclick = () => {
+        document.getElementById('falsify-branch-id').value = selectedBranchId;
+        document.getElementById('modal-falsify').classList.add('active');
+      };
+
+      document.getElementById('btn-open-merge').onclick = () => {
+        document.getElementById('merge-source-branch-id').value = selectedBranchId;
+        document.getElementById('modal-merge').classList.add('active');
+      };
+    }
+
+    // Event Handlers
+    function setupEventHandlers() {
+      document.getElementById('run-select').onchange = (e) => {
+        currentRunId = e.target.value;
+        loadRunData(currentRunId);
+      };
+
+      document.getElementById('btn-refresh').onclick = () => {
+        loadRunData(currentRunId);
+      };
+
+      document.getElementById('btn-filter-all').onclick = () => {
+        filterActiveBranchOnly = false;
+        renderTree();
+      };
+
+      document.getElementById('btn-filter-active-branch').onclick = () => {
+        filterActiveBranchOnly = true;
+        renderTree();
+      };
+
+      // Submit Fork
+      document.getElementById('btn-submit-fork').onclick = async () => {
+        const sourceId = document.getElementById('fork-source-event-id').value;
+        const label = document.getElementById('fork-hypothesis-label').value;
+        const details = document.getElementById('fork-hypothesis-details').value;
+        let params = {};
+        try {
+          params = JSON.parse(document.getElementById('fork-modified-params').value);
+        } catch(e) {}
+
+        const res = await fetch('/api/tree/fork', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            run_id: currentRunId,
+            source_event_id: sourceId,
+            hypothesis_label: label,
+            hypothesis_details: details,
+            causal_diff: { modified_params: params, reason: details }
+          })
+        });
+
+        if (res.ok) {
+          document.getElementById('modal-fork').classList.remove('active');
+          await loadRunData(currentRunId);
+        } else {
+          alert('Fork failed');
+        }
+      };
+
+      // Submit Falsify
+      document.getElementById('btn-submit-falsify').onclick = async () => {
+        const branchId = document.getElementById('falsify-branch-id').value;
+        const evidence = document.getElementById('falsify-evidence-text').value;
+
+        const res = await fetch(`/api/tree/branches/${encodeURIComponent(branchId)}/falsify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ falsification_evidence: evidence })
+        });
+
+        if (res.ok) {
+          document.getElementById('modal-falsify').classList.remove('active');
+          await loadRunData(currentRunId);
+        }
+      };
+
+      // Submit Merge
+      document.getElementById('btn-submit-merge').onclick = async () => {
+        const source = document.getElementById('merge-source-branch-id').value;
+        const target = document.getElementById('merge-target-branch-id').value;
+        const rationale = document.getElementById('merge-rationale-text').value;
+
+        const res = await fetch(`/api/tree/branches/${encodeURIComponent(source)}/merge`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            target_branch_id: target,
+            decision_rationale: rationale
+          })
+        });
+
+        if (res.ok) {
+          document.getElementById('modal-merge').classList.remove('active');
+          await loadRunData(currentRunId);
+        } else {
+          const err = await res.json();
+          alert('Merge error: ' + (err.error || 'Failed'));
+        }
+      };
+
+      // Calculate Diff
+      document.getElementById('btn-calc-diff').onclick = async () => {
+        const branchA = document.getElementById('diff-branch-a').value;
+        const branchB = document.getElementById('diff-branch-b').value;
+        if (!branchA || !branchB) return;
+
+        const res = await fetch(`/api/tree/branches/${encodeURIComponent(branchA)}/diff/${encodeURIComponent(branchB)}?run_id=${encodeURIComponent(currentRunId)}`);
+        if (res.ok) {
+          const diff = await res.json();
+          document.getElementById('diff-lca-result').textContent = diff.lca_event_id ? `LCA Node: ${diff.lca_event_id}` : 'No common ancestor';
+          const artBox = document.getElementById('diff-artifacts-result');
+          artBox.innerHTML = `
+            <div><strong>Added in B:</strong> ${diff.artifact_diff.added.join(', ') || 'None'}</div>
+            <div><strong>Removed from A:</strong> ${diff.artifact_diff.removed.join(', ') || 'None'}</div>
+            <div><strong>Modified/Common:</strong> ${diff.artifact_diff.modified.join(', ') || 'None'}</div>
+          `;
+        }
+      };
+
+      // Replay Actions
+      document.getElementById('btn-node-replay').onclick = async () => {
+        // Start replay up to selected node
+        const res = await fetch('/api/tree/replay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source_run_id: currentRunId,
+            source_branch_id: selectedBranchId,
+            target_event_id: selectedEventId,
+            mode: 'virtual_deterministic'
+          })
+        });
+        if (res.ok) {
+          replaySession = await res.json();
+          document.querySelector('[data-tab="tab-replay"]').click();
+          updateReplayUI();
+        }
+      };
+
+      document.getElementById('btn-replay-play').onclick = async () => {
+        if (!replaySession) {
+          const res = await fetch('/api/tree/replay', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source_run_id: currentRunId,
+              source_branch_id: selectedBranchId,
+              mode: 'virtual_deterministic'
+            })
+          });
+          replaySession = await res.json();
+        }
+
+        const stepRes = await fetch(`/api/tree/replay/${encodeURIComponent(replaySession.replay_session_id)}/step`, { method: 'POST' });
+        if (stepRes.ok) {
+          const data = await stepRes.json();
+          replaySession = data.session;
+          if (data.event) {
+            selectNode(data.event.event_id);
+            document.getElementById('replay-event-preview').textContent = JSON.stringify(data.event, null, 2);
+          }
+          updateReplayUI();
+        }
+      };
+
+      // Worldlines Digest Handlers
+      const wlSelect = document.getElementById('worldlines-run-select');
+      if (wlSelect) {
+        wlSelect.onchange = (e) => {
+          if (e.target.value) {
+            loadWorldlinesDigest(e.target.value);
+          }
+        };
+      }
+      const btnWlRefresh = document.getElementById('btn-worldlines-refresh');
+      if (btnWlRefresh) {
+        btnWlRefresh.onclick = () => {
+          loadWorldlinesHistory();
+        };
+      }
+      const btnWlReplay = document.getElementById('btn-worldlines-replay');
+      if (btnWlReplay) {
+        btnWlReplay.onclick = async () => {
+          btnWlReplay.textContent = '⏳ Replaying...';
+          try {
+            const targetRun = document.getElementById('worldlines-run-select').value || currentRunId;
+            const res = await fetch('/api/news/worldlines/replay', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ run_id: targetRun })
+            });
+            if (res.ok) {
+              await loadWorldlinesHistory();
+            }
+          } catch (err) {
+            console.error('Replay error:', err);
+          } finally {
+            btnWlReplay.textContent = '⟲ Replay 再実行';
+          }
+        };
+      }
+    }
+
+    async function loadWorldlinesHistory() {
+      try {
+        const res = await fetch('/api/news/worldlines/history');
+        if (res.ok) {
+          const data = await res.json();
+          const select = document.getElementById('worldlines-run-select');
+          if (!select) return;
+          select.innerHTML = '';
+          if (data.runs && data.runs.length > 0) {
+            data.runs.forEach(r => {
+              const opt = document.createElement('option');
+              opt.value = r.run_id;
+              const timeStr = r.timestamp ? r.timestamp.substring(0, 16).replace('T', ' ') : '';
+              const jaccardStr = (r.jaccard_similarity !== null && r.jaccard_similarity !== undefined) ? r.jaccard_similarity.toFixed(2) : 'N/A';
+              opt.textContent = `${r.run_id} (${timeStr}) - Jaccard: ${jaccardStr}`;
+              select.appendChild(opt);
+            });
+            loadWorldlinesDigest(data.runs[0].run_id);
+          } else {
+            select.innerHTML = '<option value="">No news runs found</option>';
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load worldlines history:', err);
+      }
+    }
+
+    async function loadWorldlinesDigest(runId = null) {
+      try {
+        const url = runId ? `/api/news/worldlines/${encodeURIComponent(runId)}` : '/api/news/worldlines/latest';
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const lcaEl = document.getElementById('wl-lca-id');
+        if (lcaEl) lcaEl.textContent = data.lca_event_id || '-';
+        const casEl = document.getElementById('wl-cas-id');
+        if (casEl) casEl.textContent = (data.candidate_pool_cas_id || '-').substring(0, 24) + '...';
+
+        if (data.causal_diff) {
+          const jaccardEl = document.getElementById('wl-jaccard-val');
+          if (jaccardEl) jaccardEl.textContent = data.causal_diff.selection_jaccard_similarity !== undefined ? data.causal_diff.selection_jaccard_similarity.toFixed(2) : '-';
+          const depthEl = document.getElementById('wl-depth-delta');
+          if (depthEl && data.causal_diff.causal_depth_score_beta !== undefined && data.causal_diff.causal_depth_score_alpha !== undefined) {
+            const delta = data.causal_diff.causal_depth_score_beta - data.causal_diff.causal_depth_score_alpha;
+            depthEl.textContent = (delta >= 0 ? '+' : '') + delta.toFixed(2);
+          }
+        }
+
+        const alphaW = data.worldlines && data.worldlines.worldline_alpha;
+        const betaW = data.worldlines && data.worldlines.worldline_beta;
+
+        const alphaContainer = document.getElementById('wl-alpha-items');
+        if (alphaContainer) {
+          if (alphaW && alphaW.items && alphaW.items.length > 0) {
+            alphaContainer.innerHTML = alphaW.items.map(item => `
+              <div style="background: var(--bg-surface); padding: 6px 8px; border-radius: 4px; border: 1px solid var(--border-subtle);">
+                <div style="font-weight: 500; font-size: 12px; margin-bottom: 2px;">
+                  <a href="${item.url || '#'}" target="_blank" style="color: var(--accent-cyan); text-decoration: none;">${escapeHtml(item.title || '')}</a>
+                </div>
+                <div style="font-size: 10px; color: var(--text-dim); margin-bottom: 4px;">
+                  <span>${escapeHtml(item.category || '')}</span> • <span>${escapeHtml(item.source || '')}</span>
+                </div>
+                <div style="font-size: 11px; color: var(--text-main); font-style: italic; background: rgba(0,0,0,0.2); padding: 4px 6px; border-radius: 4px;">
+                  ${escapeHtml(item.comment || '')}
+                </div>
+              </div>
+            `).join('');
+          } else {
+            alphaContainer.innerHTML = '<span style="color: var(--text-dim);">No Alpha items found.</span>';
+          }
+        }
+
+        const betaContainer = document.getElementById('wl-beta-items');
+        if (betaContainer) {
+          if (betaW && betaW.items && betaW.items.length > 0) {
+            betaContainer.innerHTML = betaW.items.map(item => `
+              <div style="background: var(--bg-surface); padding: 6px 8px; border-radius: 4px; border: 1px solid var(--border-subtle);">
+                <div style="font-weight: 500; font-size: 12px; margin-bottom: 2px;">
+                  <a href="${item.url || '#'}" target="_blank" style="color: var(--accent-indigo); text-decoration: none;">${escapeHtml(item.title || '')}</a>
+                </div>
+                <div style="font-size: 10px; color: var(--text-dim); margin-bottom: 4px;">
+                  <span>${escapeHtml(item.category || '')}</span> • <span>${escapeHtml(item.source || '')}</span>
+                </div>
+                <div style="font-size: 11px; color: #cbd5e1; font-style: italic; background: rgba(0,0,0,0.2); padding: 4px 6px; border-radius: 4px;">
+                  ${escapeHtml(item.comment || '')}
+                </div>
+              </div>
+            `).join('');
+          } else {
+            betaContainer.innerHTML = '<span style="color: var(--text-dim);">No Beta items found.</span>';
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load worldlines digest:', err);
+      }
+    }
+
+    function updateReplayUI() {
+      if (!replaySession) return;
+      document.getElementById('replay-current-step').textContent = `Current: ${replaySession.current_event_id.slice(0, 8)} (${replaySession.status})`;
+      document.getElementById('replay-progress-bar').style.width = replaySession.status === 'completed' ? '100%' : '50%';
+    }
+
+    function populateDiffSelects() {
+      const a = document.getElementById('diff-branch-a');
+      const b = document.getElementById('diff-branch-b');
+      a.innerHTML = '<option value="main">main</option>';
+      b.innerHTML = '<option value="main">main</option>';
+
+      branchesData.forEach(br => {
+        const optA = document.createElement('option');
+        optA.value = br.branch_id;
+        optA.textContent = br.hypothesis_label;
+        a.appendChild(optA);
+
+        const optB = document.createElement('option');
+        optB.value = br.branch_id;
+        optB.textContent = br.hypothesis_label;
+        b.appendChild(optB);
+      });
+      if (branchesData.length > 0) {
+        b.value = branchesData[0].branch_id;
+      }
+    }
+
+    function populateArtifactsSelect() {
+      const sel = document.getElementById('artifact-select');
+      sel.innerHTML = '<option value="">Select Artifact Hash...</option>';
+      const hashes = new Set();
+      if (traceData && traceData.events) {
+        traceData.events.forEach(e => {
+          (e.output_artifact_ids || []).forEach(h => hashes.add(h));
+        });
+      }
+      hashes.forEach(h => {
+        const opt = document.createElement('option');
+        opt.value = h;
+        opt.textContent = h;
+        sel.appendChild(opt);
+      });
+      sel.onchange = (e) => {
+        if (e.target.value) viewArtifact(e.target.value);
+      };
+    }
+
+    async function viewArtifact(hash) {
+      document.querySelector('[data-tab="tab-artifacts"]').click();
+      document.getElementById('artifact-select').value = hash;
+      try {
+        const res = await fetch(`/api/artifacts/${encodeURIComponent(hash)}`);
+        if (res.ok) {
+          const text = await res.text();
+          document.getElementById('artifact-content-viewer').textContent = text;
+        } else {
+          document.getElementById('artifact-content-viewer').textContent = `Artifact ${hash} content not found in local CAS store.`;
+        }
+      } catch (err) {
+        document.getElementById('artifact-content-viewer').textContent = `Error loading artifact: ${err}`;
+      }
+    }
+
+    // Setup Canvas Pan & Zoom
+    function setupZoomPan() {
+      const svg = document.getElementById('tree-svg-container');
+      let scale = 1;
+      let pointX = 0;
+      let pointY = 0;
+      let isPanning = false;
+      let startX = 0;
+      let startY = 0;
+
+      svg.onmousedown = (e) => {
+        if (e.target.closest('.tree-node-group')) return;
+        isPanning = true;
+        startX = e.clientX - pointX;
+        startY = e.clientY - pointY;
+      };
+
+      window.onmousemove = (e) => {
+        if (!isPanning) return;
+        pointX = e.clientX - startX;
+        pointY = e.clientY - startY;
+        svg.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
+      };
+
+      window.onmouseup = () => {
+        isPanning = false;
+      };
+
+      document.getElementById('btn-zoom-in').onclick = () => {
+        scale = Math.min(scale * 1.2, 3);
+        svg.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
+      };
+
+      document.getElementById('btn-zoom-out').onclick = () => {
+        scale = Math.max(scale / 1.2, 0.3);
+        svg.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
+      };
+
+      document.getElementById('btn-zoom-reset').onclick = () => {
+        scale = 1;
+        pointX = 0;
+        pointY = 0;
+        svg.style.transform = `translate(0px, 0px) scale(1)`;
+      };
+    }
+
+    // SSE Connection
+    function connectSSE() {
+      try {
+        const evtSource = new EventSource('/api/tree/stream');
+        evtSource.onmessage = (e) => {
+          const msg = JSON.parse(e.data);
+          console.log('SSE notification:', msg);
+          if (msg.event === 'branch_created' || msg.event === 'hypothesis_status_changed' || msg.event === 'branch_merged') {
+            loadRunData(currentRunId);
+          }
+        };
+        evtSource.onerror = () => {
+          document.getElementById('sse-status').textContent = 'Polling Fallback';
+        };
+      } catch(e) {
+        console.warn('SSE not supported, using standard polling');
+      }
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
