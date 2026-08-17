@@ -6,7 +6,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from ..models import TanukiChronicleEvent, ExecutionTrace, EventType
+from ..models import (
+    TanukiChronicleEvent,
+    ExecutionTrace,
+    EventType,
+    HypothesisBranch,
+    BranchStatus,
+    ReplaySession,
+    BranchMergeRecord,
+)
 from .base import StorageBackend
 from .jsonl import JsonlStorageBackend
 from .sqlite import SqliteStorageBackend
@@ -57,6 +65,45 @@ class DualStorageBackend(StorageBackend):
 
     def list_runs(self) -> List[str]:
         return self.sqlite.list_runs()
+
+    # Branch Operations
+    def create_branch(self, branch: HypothesisBranch) -> None:
+        self.jsonl.create_branch(branch)
+        self.sqlite.create_branch(branch)
+
+    def update_branch(self, branch: HypothesisBranch) -> None:
+        self.jsonl.update_branch(branch)
+        self.sqlite.update_branch(branch)
+
+    def get_branch(self, branch_id: str) -> Optional[HypothesisBranch]:
+        return self.sqlite.get_branch(branch_id)
+
+    def list_branches(
+        self,
+        run_id: Optional[str] = None,
+        status: Optional[Union[BranchStatus, str]] = None,
+    ) -> List[HypothesisBranch]:
+        return self.sqlite.list_branches(run_id=run_id, status=status)
+
+    # Replay Operations
+    def create_replay_session(self, session: ReplaySession) -> None:
+        self.jsonl.create_replay_session(session)
+        self.sqlite.create_replay_session(session)
+
+    def update_replay_session(self, session: ReplaySession) -> None:
+        self.jsonl.update_replay_session(session)
+        self.sqlite.update_replay_session(session)
+
+    def get_replay_session(self, session_id: str) -> Optional[ReplaySession]:
+        return self.sqlite.get_replay_session(session_id)
+
+    # Merge Operations
+    def record_branch_merge(self, merge_record: BranchMergeRecord) -> None:
+        self.jsonl.record_branch_merge(merge_record)
+        self.sqlite.record_branch_merge(merge_record)
+
+    def list_branch_merges(self, run_id: Optional[str] = None) -> List[BranchMergeRecord]:
+        return self.sqlite.list_branch_merges(run_id=run_id)
 
     def close(self) -> None:
         self.jsonl.close()

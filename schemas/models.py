@@ -1,16 +1,28 @@
 """
-TANUKI Chronicle - Python Pydantic Models (v0.1)
+TANUKI Chronicle - Python Pydantic Models (v0.2 / Stage 8-9)
 
 Provides runtime validation, serialization, and DAG traversal structures
-for TANUKI Chronicle event logs, execution traces, and artifact lineage.
+for TANUKI Chronicle event logs, execution traces, artifact lineage,
+hypothesis world tree branches, and replay sessions.
 """
 
 from __future__ import annotations
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+import json
+from typing import Any, Dict, List, Optional, Set, Union
 import uuid
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class CyclicCausalityException(Exception):
+    """Raised when a causal loop/cycle is detected in the DAG."""
+    pass
+
+
+class BranchNotFoundException(Exception):
+    """Raised when a specified branch ID does not exist."""
+    pass
 
 
 class EventStatus(str, Enum):
@@ -38,6 +50,27 @@ class EventType(str, Enum):
     TASK_COMPLETED = "task_completed"
 
 
+class BranchStatus(str, Enum):
+    ACTIVE = "active"
+    CONVERGED = "converged"
+    FALSIFIED = "falsified"
+    MERGED = "merged"
+    ABANDONED = "abandoned"
+
+
+class ReplayMode(str, Enum):
+    VIRTUAL_DETERMINISTIC = "virtual_deterministic"
+    LIVE_DIVERGENCE = "live_divergence"
+
+
+class ReplayStatus(str, Enum):
+    INITIALIZED = "initialized"
+    PLAYING = "playing"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    ABORTED = "aborted"
+
+
 class ToolCallPayload(BaseModel):
     tool_name: str = Field(..., description="Tool or action name")
     call_id: Optional[str] = Field(None, description="Unique invocation correlation ID")
@@ -51,7 +84,7 @@ class ToolCallPayload(BaseModel):
 
 
 class WorldTreeContext(BaseModel):
-    branch_id: Optional[str] = Field(None, description="Hypothesis branch ID")
+    branch_id: Optional[str] = Field("main", description="Hypothesis branch ID (default: 'main')")
     hypothesis_id: Optional[str] = Field(None, description="Theory identifier")
     commit_id: Optional[str] = Field(None, description="Snapshot checkpoint hash")
     parent_commit_ids: List[str] = Field(default_factory=list, description="Preceding commit hashes")
@@ -90,7 +123,10 @@ class TanukiChronicleEvent(BaseModel):
     tool_call: Optional[ToolCallPayload] = Field(None, description="Tool execution payload")
     status: EventStatus = Field(default=EventStatus.IN_PROGRESS, description="Execution status")
     
-    world_tree: Optional[WorldTreeContext] = Field(None, description="World Tree branch metadata")
+    world_tree: Optional[WorldTreeContext] = Field(
+        default_factory=lambda: WorldTreeContext(branch_id="main"),
+        description="World Tree branch metadata"
+    )
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Custom extensible metadata")
 
     @model_validator(mode="after")
@@ -113,7 +149,22 @@ class TanukiChronicleEvent(BaseModel):
         elif not self.output_artifact_id and self.output_artifact_ids:
             self.output_artifact_id = self.output_artifact_ids[0]
 
+        # Default world_tree branch_id to 'main' if None
+        if self.world_tree is None:
+            self.world_tree = WorldTreeContext(branch_id="main")
+        elif not self.world_tree.branch_id:
+            self.world_tree.branch_id = "main"
+
         return self
+
+    def to_json_line(self) -> str:
+        """Serialize event to a single-line JSON string without embedded newlines."""
+        return self.model_dump_json(exclude_none=False)
+
+    @classmethod
+    def from_json_line(cls, line: str) -> TanukiChronicleEvent:
+        """Parse event from a single JSON line."""
+        return cls.model_validate_json(line)
 
     class Config:
         extra = "allow"
@@ -134,20 +185,251 @@ class ArtifactNode(BaseModel):
     derived_from_artifact_ids: List[str] = Field(default_factory=list, description="Antecedent artifacts")
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Metadata tags")
 
+    class Config:
+        extra = "allow"
+
+
+class CausalDiffRecord(BaseModel):
+    modified_params: Dict[str, Any] = Field(default_factory=dict, description="Modified parameter keys and values")
+    injected_artifact_ids: List[str] = Field(default_factory=list, description="Injected input artifact hashes")
+    overridden_tool_call: Optional[Dict[str, Any]] = Field(None, description="Tool invocation override details")
+    reason: Optional[str] = Field(None, description="Rationale for hypothesis fork/divergence")
+
+    class Config:
+        extra = "allow"
+
+
+class HypothesisBranch(BaseModel):
+    branch_id: str = Field(..., description="Unique branch identifier")
+    run_id: str = Field(..., description="Associated run ID")
+    parent_branch_id: Optional[str] = Field(None, description="Parent branch ID (None if root/main)")
+    fork_point_event_id: str = Field(..., description="Ancestor event ID where branch forked")
+    fork_point_timestamp: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="Timestamp of fork point"
+    )
+    hypothesis_label: str = Field(..., description="Brief summary title of hypothesis")
+    hypothesis_details: Optional[str] = Field(None, description="Detailed hypothesis rationale & criteria")
+    causal_diff: CausalDiffRecord = Field(default_factory=CausalDiffRecord, description="Causal differential")
+    status: BranchStatus = Field(default=BranchStatus.ACTIVE, description="Branch lifecycle status")
+    falsification_evidence: Optional[str] = Field(None, description="Evidence note or artifact hash if falsified")
+    head_event_id: Optional[str] = Field(None, description="Latest event ID on this branch")
+    merkle_root_hash: Optional[str] = Field(None, description="Merkle state hash at head")
+    created_by_agent_id: str = Field(..., description="Agent or user who spawned this branch")
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="Creation timestamp"
+    )
+    updated_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="Last update timestamp"
+    )
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Branch metadata")
+
+    class Config:
+        extra = "allow"
+
+
+class ReplaySession(BaseModel):
+    replay_session_id: str = Field(
+        default_factory=lambda: str(uuid.uuid4()),
+        description="Unique replay session ID"
+    )
+    source_run_id: str = Field(..., description="Source run ID being replayed")
+    source_branch_id: str = Field(default="main", description="Source branch ID being replayed")
+    start_event_id: str = Field(..., description="Replay start event ID")
+    target_event_id: Optional[str] = Field(None, description="Target event ID to stop replay at")
+    current_event_id: str = Field(..., description="Current cursor event ID")
+    mode: ReplayMode = Field(default=ReplayMode.VIRTUAL_DETERMINISTIC, description="Virtual CAS or Live Divergence")
+    step_delay_ms: float = Field(default=500.0, description="Step delay in ms for UI animation")
+    status: ReplayStatus = Field(default=ReplayStatus.INITIALIZED, description="Replay session status")
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="Session creation timestamp"
+    )
+
+    class Config:
+        extra = "allow"
+
+
+class BranchMergeRecord(BaseModel):
+    merge_id: str = Field(
+        default_factory=lambda: str(uuid.uuid4()),
+        description="Unique merge operation ID"
+    )
+    source_branch_id: str = Field(..., description="Branch being merged into target")
+    target_branch_id: str = Field(..., description="Receiving branch (e.g. main)")
+    merge_event_id: str = Field(..., description="Event ID of merge node in DAG")
+    strategy: str = Field(default="three_way_causal_merge", description="Merge strategy")
+    rationale: str = Field(..., description="Review rationale for merge")
+    reviewed_by_agent_id: str = Field(..., description="Reviewing agent ID")
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="Timestamp of merge"
+    )
+
+    class Config:
+        extra = "allow"
+
+
+class CausalDiffResponse(BaseModel):
+    lca_event_id: Optional[str] = Field(None, description="Lowest Common Ancestor event ID")
+    branch_a: Dict[str, Any] = Field(..., description="Summary of Branch A")
+    branch_b: Dict[str, Any] = Field(..., description="Summary of Branch B")
+    artifact_diff: Dict[str, List[str]] = Field(default_factory=dict, description="Artifact diffs (added/removed/modified)")
+    event_diff_a: List[str] = Field(default_factory=list, description="Event IDs in A after LCA")
+    event_diff_b: List[str] = Field(default_factory=list, description="Event IDs in B after LCA")
+
+    class Config:
+        extra = "allow"
+
 
 class ExecutionTrace(BaseModel):
     run_id: str = Field(..., description="Task Run ID")
     root_event_id: Optional[str] = Field(None, description="Root event ID")
     events: List[TanukiChronicleEvent] = Field(default_factory=list, description="Chronological event list")
 
+    def get_event(self, event_id: str) -> Optional[TanukiChronicleEvent]:
+        """Lookup an event by ID."""
+        for ev in self.events:
+            if ev.event_id == event_id:
+                return ev
+        return None
+
     def get_dag(self) -> Dict[str, List[str]]:
         """Returns adjacency list {child_event_id: [parent_event_ids]}"""
-        return {ev.event_id: ev.parent_event_ids for ev in self.events}
+        return {ev.event_id: list(ev.parent_event_ids) for ev in self.events}
 
     def get_artifact_lineage(self) -> Dict[str, List[str]]:
         """Maps output_artifact_id -> input_artifact_ids across events"""
         lineage: Dict[str, List[str]] = {}
         for ev in self.events:
             for out_art in ev.output_artifact_ids:
-                lineage.setdefault(out_art, []).extend(ev.input_artifact_ids)
+                if out_art not in lineage:
+                    lineage[out_art] = []
+                for inp in ev.input_artifact_ids:
+                    if inp not in lineage[out_art]:
+                        lineage[out_art].append(inp)
         return lineage
+
+    def get_events_by_type(self, event_type: Union[EventType, str]) -> List[TanukiChronicleEvent]:
+        """Filter events by event type."""
+        ev_type = event_type if isinstance(event_type, EventType) else EventType(event_type)
+        return [ev for ev in self.events if ev.event_type == ev_type]
+
+    def get_events_by_stage(self, stage_id: Union[str, int]) -> List[TanukiChronicleEvent]:
+        """Filter events by stage ID."""
+        return [ev for ev in self.events if str(ev.stage_id) == str(stage_id)]
+
+    def get_events_by_agent(self, agent_id: str) -> List[TanukiChronicleEvent]:
+        """Filter events by agent ID."""
+        return [ev for ev in self.events if ev.agent_id == agent_id]
+
+    def get_events_by_branch(self, branch_id: str) -> List[TanukiChronicleEvent]:
+        """Filter events belonging to a specific branch."""
+        return [
+            ev for ev in self.events
+            if (ev.world_tree and ev.world_tree.branch_id == branch_id)
+            or (not ev.world_tree and branch_id == "main")
+        ]
+
+    def get_branches(self) -> List[str]:
+        """List distinct branch IDs present in events."""
+        branches: Set[str] = set()
+        for ev in self.events:
+            if ev.world_tree and ev.world_tree.branch_id:
+                branches.add(ev.world_tree.branch_id)
+            else:
+                branches.add("main")
+        return sorted(list(branches))
+
+    def get_ancestors(self, event_id: str) -> Set[str]:
+        """Compute all ancestral event IDs reaching event_id."""
+        ancestors: Set[str] = set()
+        event_map = {ev.event_id: ev for ev in self.events}
+        queue = [event_id]
+
+        while queue:
+            curr = queue.pop(0)
+            ev = event_map.get(curr)
+            if ev:
+                for pid in ev.parent_event_ids:
+                    if pid not in ancestors:
+                        ancestors.add(pid)
+                        queue.append(pid)
+        return ancestors
+
+    def get_descendants(self, event_id: str) -> Set[str]:
+        """Compute all descendant event IDs stemming from event_id."""
+        children_map: Dict[str, List[str]] = {}
+        for ev in self.events:
+            for pid in ev.parent_event_ids:
+                children_map.setdefault(pid, []).append(ev.event_id)
+
+        descendants: Set[str] = set()
+        queue = [event_id]
+        while queue:
+            curr = queue.pop(0)
+            for child in children_map.get(curr, []):
+                if child not in descendants:
+                    descendants.add(child)
+                    queue.append(child)
+        return descendants
+
+    def find_lca(self, event_a_id: str, event_b_id: str) -> Optional[str]:
+        """
+        Find Lowest Common Ancestor (LCA) event between two event IDs.
+        Returns the ancestor with the highest topological depth.
+        """
+        if event_a_id == event_b_id:
+            return event_a_id
+
+        ancestors_a = self.get_ancestors(event_a_id) | {event_a_id}
+        ancestors_b = self.get_ancestors(event_b_id) | {event_b_id}
+        common = ancestors_a & ancestors_b
+
+        if not common:
+            return None
+
+        # Return common ancestor with latest chronological timestamp / highest topological order
+        sorted_events = self.topological_sort()
+        lca = None
+        for ev in sorted_events:
+            if ev.event_id in common:
+                lca = ev.event_id
+        return lca
+
+    def topological_sort(self) -> List[TanukiChronicleEvent]:
+        """
+        Sort events in causal topological order (parents before children).
+        Maintains chronological order when ties occur.
+        """
+        event_map = {ev.event_id: ev for ev in self.events}
+        in_degree: Dict[str, int] = {ev.event_id: 0 for ev in self.events}
+        children_map: Dict[str, List[str]] = {ev.event_id: [] for ev in self.events}
+
+        for ev in self.events:
+            for pid in ev.parent_event_ids:
+                if pid in event_map:
+                    in_degree[ev.event_id] += 1
+                    children_map[pid].append(ev.event_id)
+
+        # Queue nodes with in_degree 0
+        queue = [ev.event_id for ev in self.events if in_degree[ev.event_id] == 0]
+        sorted_events: List[TanukiChronicleEvent] = []
+
+        while queue:
+            curr_id = queue.pop(0)
+            sorted_events.append(event_map[curr_id])
+            for child_id in children_map[curr_id]:
+                in_degree[child_id] -= 1
+                if in_degree[child_id] == 0:
+                    queue.append(child_id)
+
+        if len(sorted_events) != len(self.events):
+            # If cycle detected or unresolved references, fallback to original order
+            return self.events
+        return sorted_events
+
+    class Config:
+        extra = "allow"
