@@ -12,7 +12,7 @@ from enum import Enum
 import json
 from typing import Any, Dict, List, Optional, Set, Union
 import uuid
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CyclicCausalityException(Exception):
@@ -72,6 +72,8 @@ class ReplayStatus(str, Enum):
 
 
 class ToolCallPayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     tool_name: str = Field(..., description="Tool or action name")
     call_id: Optional[str] = Field(None, description="Unique invocation correlation ID")
     arguments: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Input parameters")
@@ -79,22 +81,20 @@ class ToolCallPayload(BaseModel):
     duration_ms: Optional[float] = Field(None, ge=0, description="Latency in milliseconds")
     error: Optional[str] = Field(None, description="Error message if failed")
 
-    class Config:
-        extra = "allow"
-
 
 class WorldTreeContext(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     branch_id: Optional[str] = Field("main", description="Hypothesis branch ID (default: 'main')")
     hypothesis_id: Optional[str] = Field(None, description="Theory identifier")
     commit_id: Optional[str] = Field(None, description="Snapshot checkpoint hash")
     parent_commit_ids: List[str] = Field(default_factory=list, description="Preceding commit hashes")
     falsification_note: Optional[str] = Field(None, description="Falsification rationale")
 
-    class Config:
-        extra = "allow"
-
 
 class TanukiChronicleEvent(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     event_id: str = Field(
         default_factory=lambda: str(uuid.uuid4()),
         description="Globally unique event identifier (UUID v4)"
@@ -166,11 +166,10 @@ class TanukiChronicleEvent(BaseModel):
         """Parse event from a single JSON line."""
         return cls.model_validate_json(line)
 
-    class Config:
-        extra = "allow"
-
 
 class ArtifactNode(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     artifact_id: str = Field(..., description="Unique artifact ID or CAS hash")
     content_hash: str = Field(..., description="SHA-256 / BLAKE3 hash of content")
     uri: str = Field(..., description="Storage URI or relative path")
@@ -185,21 +184,19 @@ class ArtifactNode(BaseModel):
     derived_from_artifact_ids: List[str] = Field(default_factory=list, description="Antecedent artifacts")
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Metadata tags")
 
-    class Config:
-        extra = "allow"
-
 
 class CausalDiffRecord(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     modified_params: Dict[str, Any] = Field(default_factory=dict, description="Modified parameter keys and values")
     injected_artifact_ids: List[str] = Field(default_factory=list, description="Injected input artifact hashes")
     overridden_tool_call: Optional[Dict[str, Any]] = Field(None, description="Tool invocation override details")
     reason: Optional[str] = Field(None, description="Rationale for hypothesis fork/divergence")
 
-    class Config:
-        extra = "allow"
-
 
 class HypothesisBranch(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     branch_id: str = Field(..., description="Unique branch identifier")
     run_id: str = Field(..., description="Associated run ID")
     parent_branch_id: Optional[str] = Field(None, description="Parent branch ID (None if root/main)")
@@ -226,11 +223,10 @@ class HypothesisBranch(BaseModel):
     )
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Branch metadata")
 
-    class Config:
-        extra = "allow"
-
 
 class ReplaySession(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     replay_session_id: str = Field(
         default_factory=lambda: str(uuid.uuid4()),
         description="Unique replay session ID"
@@ -248,11 +244,10 @@ class ReplaySession(BaseModel):
         description="Session creation timestamp"
     )
 
-    class Config:
-        extra = "allow"
-
 
 class BranchMergeRecord(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     merge_id: str = Field(
         default_factory=lambda: str(uuid.uuid4()),
         description="Unique merge operation ID"
@@ -268,11 +263,10 @@ class BranchMergeRecord(BaseModel):
         description="Timestamp of merge"
     )
 
-    class Config:
-        extra = "allow"
-
 
 class CausalDiffResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     lca_event_id: Optional[str] = Field(None, description="Lowest Common Ancestor event ID")
     branch_a: Dict[str, Any] = Field(..., description="Summary of Branch A")
     branch_b: Dict[str, Any] = Field(..., description="Summary of Branch B")
@@ -280,11 +274,10 @@ class CausalDiffResponse(BaseModel):
     event_diff_a: List[str] = Field(default_factory=list, description="Event IDs in A after LCA")
     event_diff_b: List[str] = Field(default_factory=list, description="Event IDs in B after LCA")
 
-    class Config:
-        extra = "allow"
-
 
 class ExecutionTrace(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     run_id: str = Field(..., description="Task Run ID")
     root_event_id: Optional[str] = Field(None, description="Root event ID")
     events: List[TanukiChronicleEvent] = Field(default_factory=list, description="Chronological event list")
@@ -431,5 +424,103 @@ class ExecutionTrace(BaseModel):
             return self.events
         return sorted_events
 
-    class Config:
-        extra = "allow"
+
+# ==============================================================================
+# tanuki-news Fork/Replay & Semantic Causal Diff Models (v0.1 / Stage 1-2)
+# ==============================================================================
+
+class NewsPersona(str, Enum):
+    AMACHI_TANUKI = "天知たぬき"
+    WAGAE_HOMURA = "和賀江ほむら"
+
+
+class NewsTopicWeights(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    ai: float = Field(default=1.0, ge=0.0, le=5.0, description="AI/機械学習関連の重み")
+    gadget: float = Field(default=1.0, ge=0.0, le=5.0, description="ハードウェア・ガジェットの重み")
+    architecture: float = Field(default=1.0, ge=0.0, le=5.0, description="システム設計・アーキテクチャの重み")
+    general: float = Field(default=1.0, ge=0.0, le=5.0, description="一般IT・ビジネスの重み")
+
+
+class TanukiNewsCausalDiff(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    modified_params: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="世界線αから変更されたパラメータ（temperature, persona, topic_weights 等）"
+    )
+    injected_artifact_ids: List[str] = Field(
+        default_factory=list,
+        description="分岐時に注入された外部知識・CASアーティファクトハッシュ"
+    )
+    overridden_tool_call: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="分岐時に上書きされたツール設定（プロンプトテンプレート等）"
+    )
+    reason: str = Field(
+        ...,
+        description="なぜこの世界線を分岐させたのかの論理的動機・仮説"
+    )
+
+    @field_validator("modified_params")
+    @classmethod
+    def validate_params(cls, v: Dict[str, Any]) -> Dict[str, Any]:
+        if "temperature" in v:
+            t = float(v["temperature"])
+            if not (0.0 <= t <= 2.0):
+                raise ValueError(f"temperature must be between 0.0 and 2.0, got {t}")
+        return v
+
+
+class NewsItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    title: str
+    url: str
+    source: str
+    category: str
+    published_at: str
+    comment: str = ""
+    score: float = 4.0
+    insight_metadata: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+
+class NewsWorldlineDigest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    branch_id: str
+    persona_name: str
+    run_timestamp: str
+    items: List[NewsItem]
+    cas_artifact_id: str = Field(..., description="CASに格納された news.json の sha256 ハッシュ")
+    execution_stats: Dict[str, Any] = Field(default_factory=dict)
+
+
+class SemanticCausalDiffReport(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    lca_event_id: str
+    branch_alpha_id: str
+    branch_beta_id: str
+    
+    # 1. 記事選定の差分指標
+    selection_jaccard_similarity: float = Field(..., ge=0.0, le=1.0, description="選定記事URLのJaccard類似度")
+    unique_to_alpha_count: int
+    unique_to_beta_count: int
+    overlap_count: int
+    
+    # 2. 生成コメント・思考の差分
+    average_comment_length_alpha: float
+    average_comment_length_beta: float
+    causal_depth_score_alpha: float = Field(..., description="世界線αの構造的推論スコア (1-5)")
+    causal_depth_score_beta: float = Field(..., description="世界線βの構造的推論スコア (1-5)")
+    
+    # 3. CAS 成果物差分
+    alpha_cas_hash: str
+    beta_cas_hash: str
+    raw_text_diff: Optional[str] = None
+    
+    # 4. 判定・結論
+    evaluation_summary: str
+    is_falsified: bool = False
