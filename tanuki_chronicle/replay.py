@@ -7,6 +7,7 @@ and Live Divergence fork replay across hypothesis worldlines.
 
 from __future__ import annotations
 from datetime import datetime, timezone
+import json
 from typing import Any, Dict, List, Optional, Tuple, Union
 import uuid
 
@@ -199,3 +200,69 @@ class ReplayEngine:
         session.status = ReplayStatus.INITIALIZED
         self.storage.update_replay_session(session)
         return session
+
+    def replay_from_node(
+        self,
+        event_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Replay state and retrieved artifacts from an LCA event node without external I/O.
+        Returns dictionary containing event info, output artifacts, and deserialized payloads.
+        """
+        event = self.storage.get_event(event_id)
+        if not event:
+            raise ValueError(f"Event '{event_id}' not found in storage.")
+
+        result: Dict[str, Any] = {
+            "event_id": event.event_id,
+            "event_type": event.event_type,
+            "status": event.status,
+            "artifacts": {},
+            "raw_payload": None,
+        }
+
+        # Resolve output artifacts from CAS
+        for art_id in event.output_artifact_ids:
+            if self.cas.exists(art_id):
+                text_content = self.cas.retrieve_text(art_id)
+                result["artifacts"][art_id] = text_content
+                if result["raw_payload"] is None:
+                    try:
+                        result["raw_payload"] = json.loads(text_content)
+                    except Exception:
+                        result["raw_payload"] = text_content
+
+        # Resolve input artifacts from CAS if not yet resolved
+        if not result["artifacts"]:
+            for art_id in event.input_artifact_ids:
+                if self.cas.exists(art_id):
+                    text_content = self.cas.retrieve_text(art_id)
+                    result["artifacts"][art_id] = text_content
+                    if result["raw_payload"] is None:
+                        try:
+                            result["raw_payload"] = json.loads(text_content)
+                        except Exception:
+                            result["raw_payload"] = text_content
+
+        return result
+
+    def replay_run(
+        self,
+        run_id: str,
+        branch_id: str = "main",
+        target_event_id: Optional[str] = None,
+    ) -> List[TanukiChronicleEvent]:
+        """
+        Deterministically replay a sequence of events up to target_event_id.
+        """
+        session = self.start_session(
+            source_run_id=run_id,
+            source_branch_id=branch_id,
+            target_event_id=target_event_id,
+            mode=ReplayMode.VIRTUAL_DETERMINISTIC,
+        )
+        timeline = self.get_timeline(session.replay_session_id)
+        session.status = ReplayStatus.COMPLETED
+        session.current_event_id = timeline[-1].event_id if timeline else session.start_event_id
+        self.storage.update_replay_session(session)
+        return timeline

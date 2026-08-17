@@ -23,6 +23,12 @@ from .models import (
     CausalDiffResponse,
     CyclicCausalityException,
     BranchNotFoundException,
+    NewsPersona,
+    NewsTopicWeights,
+    TanukiNewsCausalDiff,
+    NewsItem,
+    NewsWorldlineDigest,
+    SemanticCausalDiffReport,
 )
 from .cas import CASStore
 from .storage import (
@@ -39,8 +45,10 @@ from .logger import (
     set_current_logger,
 )
 from .trace import TraceAnalyzer
-from .branch import BranchManager
+from .branch import BranchManager, BranchEngine
 from .replay import ReplayEngine
+from .diff_engine import CausalDiffEngine, DiffEngine
+from .tanuki_news_pipeline import TanukiNewsForkPipeline
 from .server import ChronicleServer
 
 __version__ = "0.2.0"
@@ -63,6 +71,12 @@ __all__ = [
     "CausalDiffResponse",
     "CyclicCausalityException",
     "BranchNotFoundException",
+    "NewsPersona",
+    "NewsTopicWeights",
+    "TanukiNewsCausalDiff",
+    "NewsItem",
+    "NewsWorldlineDigest",
+    "SemanticCausalDiffReport",
     "CASStore",
     "StorageBackend",
     "JsonlStorageBackend",
@@ -75,6 +89,10 @@ __all__ = [
     "set_current_logger",
     "TraceAnalyzer",
     "BranchManager",
+    "BranchEngine",
     "ReplayEngine",
+    "CausalDiffEngine",
+    "DiffEngine",
+    "TanukiNewsForkPipeline",
     "ChronicleServer",
 ]

@@ -433,3 +433,109 @@ class ExecutionTrace(BaseModel):
 
     class Config:
         extra = "allow"
+
+
+# ==============================================================================
+# tanuki-news Fork/Replay & Semantic Causal Diff Models (v0.1 / Stage 1-2)
+# ==============================================================================
+
+class NewsPersona(str, Enum):
+    AMACHI_TANUKI = "天知たぬき"
+    WAGAE_HOMURA = "和賀江ほむら"
+
+
+class NewsTopicWeights(BaseModel):
+    ai: float = Field(default=1.0, ge=0.0, le=5.0, description="AI/機械学習関連の重み")
+    gadget: float = Field(default=1.0, ge=0.0, le=5.0, description="ハードウェア・ガジェットの重み")
+    architecture: float = Field(default=1.0, ge=0.0, le=5.0, description="システム設計・アーキテクチャの重み")
+    general: float = Field(default=1.0, ge=0.0, le=5.0, description="一般IT・ビジネスの重み")
+
+    class Config:
+        extra = "allow"
+
+
+class TanukiNewsCausalDiff(BaseModel):
+    modified_params: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="世界線αから変更されたパラメータ（temperature, persona, topic_weights 等）"
+    )
+    injected_artifact_ids: List[str] = Field(
+        default_factory=list,
+        description="分岐時に注入された外部知識・CASアーティファクトハッシュ"
+    )
+    overridden_tool_call: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="分岐時に上書きされたツール設定（プロンプトテンプレート等）"
+    )
+    reason: str = Field(
+        ...,
+        description="なぜこの世界線を分岐させたのかの論理的動機・仮説"
+    )
+
+    @field_validator("modified_params")
+    @classmethod
+    def validate_params(cls, v: Dict[str, Any]) -> Dict[str, Any]:
+        if "temperature" in v:
+            t = float(v["temperature"])
+            if not (0.0 <= t <= 2.0):
+                raise ValueError(f"temperature must be between 0.0 and 2.0, got {t}")
+        return v
+
+    class Config:
+        extra = "allow"
+
+
+class NewsItem(BaseModel):
+    title: str
+    url: str
+    source: str
+    category: str
+    published_at: str
+    comment: str = ""
+    score: float = 4.0
+    insight_metadata: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+    class Config:
+        extra = "allow"
+
+
+class NewsWorldlineDigest(BaseModel):
+    branch_id: str
+    persona_name: str
+    run_timestamp: str
+    items: List[NewsItem]
+    cas_artifact_id: str = Field(..., description="CASに格納された news.json の sha256 ハッシュ")
+    execution_stats: Dict[str, Any] = Field(default_factory=dict)
+
+    class Config:
+        extra = "allow"
+
+
+class SemanticCausalDiffReport(BaseModel):
+    lca_event_id: str
+    branch_alpha_id: str
+    branch_beta_id: str
+    
+    # 1. 記事選定の差分指標
+    selection_jaccard_similarity: float = Field(..., ge=0.0, le=1.0, description="選定記事URLのJaccard類似度")
+    unique_to_alpha_count: int
+    unique_to_beta_count: int
+    overlap_count: int
+    
+    # 2. 生成コメント・思考の差分
+    average_comment_length_alpha: float
+    average_comment_length_beta: float
+    causal_depth_score_alpha: float = Field(..., description="世界線αの構造的推論スコア (1-5)")
+    causal_depth_score_beta: float = Field(..., description="世界線βの構造的推論スコア (1-5)")
+    
+    # 3. CAS 成果物差分
+    alpha_cas_hash: str
+    beta_cas_hash: str
+    raw_text_diff: Optional[str] = None
+    
+    # 4. 判定・結論
+    evaluation_summary: str
+    is_falsified: bool = False
+
+    class Config:
+        extra = "allow"

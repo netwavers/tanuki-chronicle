@@ -470,3 +470,7 @@ class BranchManager:
         )
         self.storage.record_branch_merge(merge_record)
         return merge_record
+
+
+# Alias
+BranchEngine = BranchManager
