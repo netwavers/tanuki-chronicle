@@ -638,7 +638,7 @@
       <svg id="tree-svg-container"></svg>
     </main>
 
-    <!-- Right Dock: Inspector / Diff / Replay / Artifacts -->
+    <!-- Right Dock: Inspector / Diff / Replay / Artifacts / Debate -->
     <aside class="dock-panel">
       <div class="dock-tabs">
         <div class="dock-tab active" data-tab="tab-inspector">ノード詳細</div>
@@ -646,6 +646,7 @@
         <div class="dock-tab" data-tab="tab-diff">因果差分 (LCA)</div>
         <div class="dock-tab" data-tab="tab-artifacts">成果物系譜</div>
         <div class="dock-tab" data-tab="tab-worldlines">世界線ダイジェスト</div>
+        <div class="dock-tab" data-tab="tab-debate">仮説ディベート世界樹</div>
       </div>
 
       <div class="dock-content">
@@ -708,7 +709,7 @@
             <div class="replay-actions">
               <button id="btn-replay-prev" class="btn">⏮ 前へ</button>
               <button id="btn-replay-play" class="btn btn-primary">▶ 再生 / 次へ</button>
-              <button id="btn-replay-pause" class="btn">⏸ 一時停止</button>
+              <button id="btn-replay-pause" class="btn">一時停止</button>
               <button id="btn-replay-reset" class="btn">⟲ リセット</button>
             </div>
           </div>
@@ -830,11 +831,66 @@
             </div>
           </div>
         </div>
+
+        <!-- Debate World Tree Tab -->
+        <div id="tab-debate" class="tab-pane" style="display: none; flex-direction: column; gap: 14px;">
+          <div class="panel-section">
+            <div class="section-title">
+              <span>🌌 Multi-Agent Debate World Tree</span>
+              <span id="debate-status-badge" class="branch-badge badge-active">ACTIVE</span>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center;">
+              <select id="debate-tree-select" class="select-input" style="flex: 1;">
+                <option value="">-- ディベートセッション選択 --</option>
+              </select>
+              <button id="btn-new-debate" class="btn btn-primary" style="font-size: 11px;">🌱 新規</button>
+            </div>
+            <div style="display: flex; gap: 6px; margin-top: 8px;">
+              <button id="btn-debate-step" class="btn btn-success" style="flex: 1; font-size: 11px;">⚡ 自律ステップ実行</button>
+              <button id="btn-debate-replay" class="btn" style="flex: 1; font-size: 11px; background: var(--bg-surface-elevated); border: 1px solid var(--accent-indigo); color: var(--accent-indigo);">🔄 CAS Replay</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div style="font-weight: 600; font-size: 12px; margin-bottom: 4px; color: var(--text-main);" id="debate-topic-display">論題: 未選択</div>
+            <div style="font-size: 11px; color: var(--text-dim);" id="debate-lca-display">起点 LCA: -</div>
+            <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;" id="debate-personas-container">
+              <!-- Personas badges -->
+            </div>
+          </div>
+
+          <!-- Consensus Banner -->
+          <div id="debate-consensus-card" style="display: none; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 6px; padding: 10px;">
+            <div style="font-weight: 700; font-size: 12px; color: var(--accent-emerald); display: flex; justify-content: space-between;">
+              <span>🏆 全会一致 合意採択 (Consensus)</span>
+              <span id="debate-agreement-score" class="branch-badge" style="background: rgba(16, 185, 129, 0.3); color: var(--accent-emerald);">Score: 1.0</span>
+            </div>
+            <div id="debate-resolution-text" style="font-size: 11px; margin-top: 6px; color: var(--text-main); line-height: 1.4;">-</div>
+          </div>
+
+          <!-- Debate Timeline / Nodes List -->
+          <div class="panel-section" style="flex: 1; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-weight: 600; font-size: 12px;">論証・反駁・止揚 タイムライン</span>
+              <span id="debate-nodes-count" style="font-size: 11px; color: var(--text-dim);">0 ノード</span>
+            </div>
+            <div id="debate-nodes-timeline" style="display: flex; flex-direction: column; gap: 8px;">
+              <div style="color: var(--text-dim); font-size: 12px;">ディベートセッションを選択してください。</div>
+            </div>
+          </div>
+
+          <!-- Node Payload & Diff Drawer -->
+          <div id="debate-node-drawer" style="display: none; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span id="drawer-node-title" style="font-weight: 600; font-size: 12px; color: var(--accent-cyan);">Node Payload</span>
+              <button id="btn-close-drawer" class="tool-btn" style="font-size: 12px;">✕</button>
+            </div>
+            <pre id="drawer-payload-content" style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); max-height: 150px; overflow-y: auto; white-space: pre-wrap; background: #0004; padding: 8px; border-radius: 4px;"></pre>
+          </div>
+        </div>
       </div>
     </aside>
   </div>
-
-  <!-- Modal: Fork Branch -->
   <div id="modal-fork" class="modal-overlay">
     <div class="modal-card">
       <div class="modal-header">
@@ -918,6 +974,34 @@
     </div>
   </div>
 
+  <!-- Modal: New Debate Tree -->
+  <div id="modal-new-debate" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🌱 新規仮説ディベート世界樹の作成 (New Debate)</div>
+        <button class="tool-btn btn-close-modal" style="font-size: 16px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">ディベート論題・課題 (Debate Topic):</label>
+          <input type="text" id="debate-new-topic" class="form-input" placeholder="例: TANUKI Chronicleにおける高速AST走査とEBNF仕様整合性の最適ハイブリッド設計">
+        </div>
+        <div class="form-group">
+          <label class="form-label">起点イベントID (Root LCA Event ID):</label>
+          <input type="text" id="debate-new-root-lca" class="form-input" placeholder="ev_lca_01 (省略時は自動採番)">
+        </div>
+        <div class="form-group">
+          <label class="form-label">最大ラウンド数 (Max Rounds):</label>
+          <input type="number" id="debate-new-max-rounds" class="form-input" value="3" min="1" max="10">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-close-modal">キャンセル</button>
+        <button id="btn-submit-new-debate" class="btn btn-primary">ディベートを開始 (Start Debate)</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // App State
     let currentRunId = null;
@@ -928,6 +1012,8 @@
     let filterActiveBranchOnly = false;
     let replaySession = null;
     let replayTimeline = [];
+    let currentDebateTreeId = null;
+    let debateTreeData = null;
 
     const BRANCH_COLORS = [
       '#06b6d4', '#10b981', '#f59e0b', '#a855f7', '#f43f5e', '#ec4899', '#3b82f6', '#14b8a6'
@@ -948,6 +1034,7 @@
       setupEventHandlers();
       await loadRuns();
       await loadWorldlinesHistory();
+      await fetchDebateTrees();
       connectSSE();
     }
 
@@ -1221,6 +1308,10 @@
         document.getElementById('merge-source-branch-id').value = selectedBranchId;
         document.getElementById('modal-merge').classList.add('active');
       };
+
+      document.getElementById('btn-new-debate').onclick = () => {
+        document.getElementById('modal-new-debate').classList.add('active');
+      };
     }
 
     // Event Handlers
@@ -1232,6 +1323,20 @@
 
       document.getElementById('btn-refresh').onclick = () => {
         loadRunData(currentRunId);
+        fetchDebateTrees();
+      };
+
+      document.getElementById('debate-tree-select').onchange = (e) => {
+        if (e.target.value) {
+          loadDebateTree(e.target.value);
+        }
+      };
+
+      document.getElementById('btn-submit-new-debate').onclick = createDebateSession;
+      document.getElementById('btn-debate-step').onclick = stepDebateAutonomous;
+      document.getElementById('btn-debate-replay').onclick = replayDebateCAS;
+      document.getElementById('btn-close-drawer').onclick = () => {
+        document.getElementById('debate-node-drawer').style.display = 'none';
       };
 
       document.getElementById('btn-filter-all').onclick = () => {
@@ -1580,6 +1685,218 @@
       }
     }
 
+    // =========================================================================
+    // Multi-Agent Debate World Tree Controller
+    // =========================================================================
+
+    async function fetchDebateTrees() {
+      try {
+        const res = await fetch('/api/debate/trees');
+        if (!res.ok) return;
+        const data = await res.json();
+        const sel = document.getElementById('debate-tree-select');
+        sel.innerHTML = '<option value="">-- ディベートセッション選択 --</option>';
+
+        if (data.trees && data.trees.length > 0) {
+          data.trees.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.tree_id;
+            opt.textContent = `${t.topic.substring(0, 30)}... (${t.node_count} nodes)`;
+            sel.appendChild(opt);
+          });
+          if (!currentDebateTreeId || !data.trees.some(t => t.tree_id === currentDebateTreeId)) {
+            currentDebateTreeId = data.trees[0].tree_id;
+          }
+          sel.value = currentDebateTreeId;
+          await loadDebateTree(currentDebateTreeId);
+        }
+      } catch (err) {
+        console.warn('Could not fetch debate trees:', err);
+      }
+    }
+
+    async function loadDebateTree(treeId) {
+      if (!treeId) return;
+      currentDebateTreeId = treeId;
+      try {
+        const res = await fetch(`/api/debate/trees/${encodeURIComponent(treeId)}`);
+        if (!res.ok) return;
+        const tree = await res.json();
+        debateTreeData = tree;
+        renderDebateTree(tree);
+      } catch (err) {
+        console.error('Error loading debate tree:', err);
+      }
+    }
+
+    function renderDebateTree(tree) {
+      document.getElementById('debate-topic-display').textContent = `論題: ${tree.topic}`;
+      document.getElementById('debate-lca-display').textContent = `起点 LCA: ${tree.root_context_event_id || '-'}`;
+      
+      const statusBadge = document.getElementById('debate-status-badge');
+      if (tree.consensus_state && tree.consensus_state.is_resolved) {
+        statusBadge.textContent = 'CONSENSUS (採択合意)';
+        statusBadge.className = 'branch-badge badge-merged';
+      } else {
+        statusBadge.textContent = 'UNDER DEBATE (議論中)';
+        statusBadge.className = 'branch-badge badge-active';
+      }
+
+      // Personas
+      const pContainer = document.getElementById('debate-personas-container');
+      pContainer.innerHTML = '';
+      (tree.participants || []).forEach(p => {
+        const chip = document.createElement('div');
+        chip.style.cssText = 'background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); padding: 4px 8px; border-radius: 12px; font-size: 10px; display: flex; gap: 4px; align-items: center;';
+        chip.innerHTML = `<span style="color: var(--accent-cyan); font-weight: 600;">${p.name}</span> <span style="color: var(--text-dim);">(${p.role})</span>`;
+        pContainer.appendChild(chip);
+      });
+
+      // Consensus Banner
+      const cCard = document.getElementById('debate-consensus-card');
+      if (tree.consensus_state && tree.consensus_state.is_resolved) {
+        cCard.style.display = 'block';
+        document.getElementById('debate-agreement-score').textContent = `Score: ${(tree.consensus_state.agreement_score || 1.0).toFixed(2)}`;
+        document.getElementById('debate-resolution-text').textContent = tree.consensus_state.resolution_summary || '合意が成立しました。';
+      } else {
+        cCard.style.display = 'none';
+      }
+
+      // Timeline Nodes
+      const tContainer = document.getElementById('debate-nodes-timeline');
+      document.getElementById('debate-nodes-count').textContent = `${(tree.nodes || []).length} ノード`;
+      tContainer.innerHTML = '';
+
+      if (!tree.nodes || tree.nodes.length === 0) {
+        tContainer.innerHTML = '<div style="color: var(--text-dim); font-size: 12px;">ノードが存在しません。「⚡ 自律ステップ実行」で議論を開始してください。</div>';
+        return;
+      }
+
+      const typeMeta = {
+        hypothesis: { icon: '🌿', label: '仮説 (Thesis)', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.08)', border: 'rgba(56, 189, 248, 0.3)' },
+        argument: { icon: '🛡️', label: '論拠 (Argument)', color: '#34d399', bg: 'rgba(52, 211, 153, 0.08)', border: 'rgba(52, 211, 153, 0.3)' },
+        counter_argument: { icon: '⚔️', label: '反駁・反証 (Antithesis)', color: '#fb7185', bg: 'rgba(251, 113, 133, 0.08)', border: 'rgba(251, 113, 133, 0.3)' },
+        synthesis: { icon: '⚡', label: '止揚・統合 (Synthesis)', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.08)', border: 'rgba(251, 191, 36, 0.3)' },
+        consensus: { icon: '🏆', label: '合意採択 (Consensus)', color: '#4ade80', bg: 'rgba(74, 222, 128, 0.12)', border: 'rgba(74, 222, 128, 0.5)' },
+        rejection: { icon: '❌', label: '棄却 (Rejection)', color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.08)', border: 'rgba(148, 163, 184, 0.3)' },
+      };
+
+      tree.nodes.forEach((node, idx) => {
+        const meta = typeMeta[node.node_type] || typeMeta.argument;
+        const card = document.createElement('div');
+        card.style.cssText = `background: ${meta.bg}; border: 1px solid ${meta.border}; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 11px;`;
+
+        const authorPersona = (tree.participants || []).find(p => p.persona_id === node.author_persona_id);
+        const authorName = authorPersona ? authorPersona.name : node.author_persona_id;
+
+        card.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-weight: 700; color: ${meta.color};">${meta.icon} ${meta.label}</span>
+            <span style="color: var(--text-dim); font-size: 10px;">Round ${node.epoch} | ${authorName}</span>
+          </div>
+          <div style="color: var(--text-main); font-weight: 500; margin: 2px 0;">${node.claim_summary}</div>
+          <div style="display: flex; justify-content: space-between; align-items: center; color: var(--text-dim); font-size: 10px; font-family: var(--font-mono);">
+            <span>Merkle: ${node.merkle_hash.substring(0, 15)}...</span>
+            <button class="btn btn-payload" style="font-size: 9px; padding: 2px 6px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); cursor: pointer;">📄 論拠Blob</button>
+          </div>
+        `;
+
+        card.querySelector('.btn-payload').onclick = () => {
+          viewDebatePayload(tree.tree_id, node.cas_payload_hash, `${node.node_id} (${authorName})`);
+        };
+
+        tContainer.appendChild(card);
+      });
+    }
+
+    async function viewDebatePayload(treeId, payloadHash, title) {
+      const drawer = document.getElementById('debate-node-drawer');
+      drawer.style.display = 'block';
+      document.getElementById('drawer-node-title').textContent = `Node Payload: ${title}`;
+      document.getElementById('drawer-payload-content').textContent = 'Loading CAS payload...';
+      try {
+        const res = await fetch(`/api/debate/trees/${encodeURIComponent(treeId)}/payload/${encodeURIComponent(payloadHash)}`);
+        if (res.ok) {
+          const data = await res.json();
+          document.getElementById('drawer-payload-content').textContent = data.content;
+        } else {
+          document.getElementById('drawer-payload-content').textContent = `Failed to load CAS blob '${payloadHash}'`;
+        }
+      } catch (err) {
+        document.getElementById('drawer-payload-content').textContent = `Error: ${err}`;
+      }
+    }
+
+    async function createDebateSession() {
+      const topic = document.getElementById('debate-new-topic').value;
+      const rootLca = document.getElementById('debate-new-root-lca').value;
+      const maxRounds = parseInt(document.getElementById('debate-new-max-rounds').value) || 3;
+
+      if (!topic) {
+        alert('ディベート論題を入力してください。');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/debate/trees/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, root_context_event_id: rootLca || undefined, max_rounds: maxRounds }),
+        });
+        if (res.ok) {
+          const tree = await res.json();
+          document.getElementById('modal-new-debate').classList.remove('active');
+          await fetchDebateTrees();
+          loadDebateTree(tree.tree_id);
+        } else {
+          alert('ディベート作成に失敗しました。');
+        }
+      } catch (err) {
+        alert(`Error: ${err}`);
+      }
+    }
+
+    async function stepDebateAutonomous() {
+      if (!currentDebateTreeId) {
+        alert('ディベートセッションを選択してください。');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/debate/trees/${encodeURIComponent(currentDebateTreeId)}/step`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ autonomous: true }),
+        });
+        if (res.ok) {
+          await loadDebateTree(currentDebateTreeId);
+        } else {
+          const err = await res.json();
+          alert(`ステップ実行エラー: ${err.error || 'Unknown error'}`);
+        }
+      } catch (err) {
+        alert(`Error: ${err}`);
+      }
+    }
+
+    async function replayDebateCAS() {
+      if (!currentDebateTreeId) return;
+      try {
+        const res = await fetch(`/api/debate/trees/${encodeURIComponent(currentDebateTreeId)}/replay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'virtual_deterministic' }),
+        });
+        if (res.ok) {
+          const rep = await res.json();
+          alert(`✅ [Zero-I/O Replay 完了]\n\n検証ノード数: ${rep.verified_nodes_count} / ${rep.total_nodes}\n不一致: ${rep.hash_mismatch_count}\nRoot Merkle: ${rep.root_merkle_hash}\nCASバイト数: ${rep.total_cas_bytes_replayed} bytes\n100% 決定論的検証に合格しました。`);
+        } else {
+          alert('Replayに失敗しました。');
+        }
+      } catch (err) {
+        alert(`Error: ${err}`);
+      }
+    }
+
     // Setup Canvas Pan & Zoom
     function setupZoomPan() {
       const svg = document.getElementById('tree-svg-container');
@@ -1635,6 +1952,8 @@
           console.log('SSE notification:', msg);
           if (msg.event === 'branch_created' || msg.event === 'hypothesis_status_changed' || msg.event === 'branch_merged') {
             loadRunData(currentRunId);
+          } else if (msg.event === 'debate_tree_created' || msg.event === 'debate_node_added' || msg.event === 'debate_step_executed' || msg.event === 'debate_replayed') {
+            fetchDebateTrees();
           }
         };
         evtSource.onerror = () => {

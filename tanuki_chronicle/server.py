@@ -18,9 +18,17 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 import urllib.parse
+import uuid
 
 from .branch import BranchManager
 from .cas import CASStore
+from .debate import (
+    DebateEngine,
+    CyclicDebateCausalityException,
+    DebateTreeNotFoundException,
+    DebateNodeNotFoundException,
+    DEFAULT_DEBATE_PERSONAS,
+)
 from .diff_engine import DiffEngine
 from .models import (
     BranchNotFoundException,
@@ -36,6 +44,20 @@ from .models import (
     SemanticCausalDiffReport,
 )
 from .replay import ReplayEngine
+from .schemas.debate_models import (
+    DebateNodeType,
+    DebateNodeStatus,
+    DebateEdgeRelation,
+    NodeMetrics,
+    DebatePersona,
+    DebateNode,
+    DebateEdge,
+    ConsensusState,
+    DebateWorldTree,
+    DebateForkRequest,
+    DebateStepRequest,
+    DebateDiffReport,
+)
 from .storage import StorageBackend, get_storage
 from .trace import TraceAnalyzer
 from .tree import ChronicleTree
@@ -68,6 +90,7 @@ class ChronicleAPIHandler(BaseHTTPRequestHandler):
     cas: CASStore = None
     branch_manager: BranchManager = None
     replay_engine: ReplayEngine = None
+    debate_engine: DebateEngine = None
 
     def log_message(self, format: str, *args: Any) -> None:
         # Suppress noisy standard request logging in test/dev
@@ -220,10 +243,91 @@ class ChronicleAPIHandler(BaseHTTPRequestHandler):
             self._send_json({
                 "status": "ok",
                 "service": "tanuki-chronicle",
-                "version": "0.2.0",
+                "version": "0.3.0",
                 "storage_backend": self.storage.__class__.__name__,
                 "total_runs": len(runs),
             })
+            return
+
+        # 1.5 Debate World Tree Endpoints
+        if path == "/api/debate/trees":
+            if not self.debate_engine:
+                self._send_json({"trees": [], "total": 0})
+                return
+            trees = self.debate_engine.list_debate_trees()
+            self._send_json({"trees": trees, "total": len(trees)})
+            return
+
+        if path.startswith("/api/debate/trees/"):
+            sub = path[len("/api/debate/trees/") :]
+            if not self.debate_engine:
+                self._send_error("Debate engine not initialized", status=500)
+                return
+
+            if "/events" in sub:
+                # SSE real-time stream for debate events
+                client_queue = queue.Queue(maxsize=128)
+                with _SSE_LOCK:
+                    _SSE_CLIENTS.add(client_queue)
+
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+
+                try:
+                    init_msg = f"event: connected\ndata: {json.dumps({'status': 'connected', 'service': 'debate_events', 'timestamp': time.time()})}\n\n"
+                    self.wfile.write(init_msg.encode("utf-8"))
+                    self.wfile.flush()
+
+                    while True:
+                        try:
+                            msg = client_queue.get(timeout=20.0)
+                            self.wfile.write(msg)
+                            self.wfile.flush()
+                        except queue.Empty:
+                            self.wfile.write(b": heartbeat\n\n")
+                            self.wfile.flush()
+                except (ConnectionResetError, BrokenPipeError, Exception):
+                    pass
+                finally:
+                    with _SSE_LOCK:
+                        _SSE_CLIENTS.discard(client_queue)
+                return
+
+            if "/payload/" in sub:
+                parts = sub.split("/payload/")
+                t_id = urllib.parse.unquote(parts[0])
+                p_hash = urllib.parse.unquote(parts[1])
+                try:
+                    content = self.cas.retrieve_text(p_hash)
+                    self._send_json({"tree_id": t_id, "payload_hash": p_hash, "content": content})
+                except Exception as e:
+                    self._send_error(f"Payload '{p_hash}' not found in CAS: {e}", status=404)
+                return
+
+            if "/diff" in sub:
+                t_id = urllib.parse.unquote(sub.split("/diff")[0])
+                node_a = query.get("node_a", [None])[0]
+                node_b = query.get("node_b", [None])[0]
+                if not node_a or not node_b:
+                    self._send_error("Missing query parameters 'node_a' and 'node_b'", status=400)
+                    return
+                try:
+                    diff_report = self.debate_engine.compute_debate_diff(t_id, node_a, node_b)
+                    self._send_json(diff_report.model_dump())
+                except Exception as e:
+                    self._send_error(f"Failed to compute debate diff: {e}", status=400)
+                return
+
+            t_id = urllib.parse.unquote(sub)
+            tree = self.debate_engine.get_debate_tree(t_id)
+            if tree:
+                self._send_json(tree.model_dump())
+            else:
+                self._send_error(f"Debate tree '{t_id}' not found", status=404)
             return
 
         # 2. News Worldlines REST Endpoints
@@ -694,6 +798,132 @@ class ChronicleAPIHandler(BaseHTTPRequestHandler):
             self._send_error(str(ve), status=400)
             return
 
+        # 0. Debate Tree Endpoints
+        if path == "/api/debate/trees/create":
+            if not self.debate_engine:
+                self._send_error("Debate engine not initialized", status=500)
+                return
+            topic = body.get("topic")
+            root_context_event_id = body.get("root_context_event_id", f"ev_lca_{uuid.uuid4().hex[:6]}")
+            participants_raw = body.get("participants")
+            participants = None
+            if participants_raw:
+                try:
+                    participants = [DebatePersona.model_validate(p) for p in participants_raw]
+                except Exception:
+                    participants = None
+            max_rounds = int(body.get("max_rounds", 3))
+            tree_id = body.get("tree_id")
+            metadata = body.get("metadata", {})
+
+            if not topic:
+                self._send_error("Missing required field 'topic'", status=400)
+                return
+
+            try:
+                tree = self.debate_engine.create_debate_tree(
+                    topic=topic,
+                    root_context_event_id=root_context_event_id,
+                    participants=participants,
+                    max_rounds=max_rounds,
+                    tree_id=tree_id,
+                    metadata=metadata,
+                )
+                res = tree.model_dump()
+                broadcast_sse("debate_tree_created", res)
+                self._send_json(res, status=201)
+            except Exception as e:
+                self._send_error(f"Failed to create debate tree: {e}", status=400)
+            return
+
+        if path.startswith("/api/debate/trees/"):
+            sub = path[len("/api/debate/trees/") :]
+            if not self.debate_engine:
+                self._send_error("Debate engine not initialized", status=500)
+                return
+
+            if sub.endswith("/fork"):
+                t_id = urllib.parse.unquote(sub[:-5])
+                src_node = body.get("source_node_id")
+                author = body.get("author_persona_id", "persona_tanuki")
+                claim = body.get("claim_summary")
+                detailed_arg = body.get("detailed_argument", "")
+                mod_params = body.get("modified_params", {})
+                reason = body.get("reason", "")
+                metrics_raw = body.get("metrics")
+                metrics = NodeMetrics.model_validate(metrics_raw) if metrics_raw else None
+                node_id = body.get("node_id")
+
+                if not claim:
+                    self._send_error("Missing required field 'claim_summary'", status=400)
+                    return
+
+                try:
+                    node = self.debate_engine.fork_debate_hypothesis(
+                        tree_id=t_id,
+                        source_node_id=src_node,
+                        author_persona_id=author,
+                        claim_summary=claim,
+                        detailed_argument=detailed_arg,
+                        modified_params=mod_params,
+                        reason=reason,
+                        metrics=metrics,
+                        node_id=node_id,
+                    )
+                    res = node.model_dump()
+                    broadcast_sse("debate_node_added", {"tree_id": t_id, "node": res})
+                    self._send_json(res, status=201)
+                except Exception as e:
+                    self._send_error(f"Debate fork failed: {e}", status=400)
+                return
+
+            if sub.endswith("/step"):
+                t_id = urllib.parse.unquote(sub[:-5])
+                try:
+                    if body.get("autonomous") or not body.get("node_type"):
+                        node = self.debate_engine.run_autonomous_step(
+                            tree_id=t_id,
+                            target_persona_id=body.get("target_persona_id"),
+                        )
+                    else:
+                        node_type_str = body.get("node_type")
+                        node_type = DebateNodeType(node_type_str)
+                        author = body.get("author_persona_id", "persona_homura")
+                        parent_ids = body.get("parent_node_ids", [])
+                        claim = body.get("claim_summary", "")
+                        detailed_arg = body.get("detailed_argument", "")
+                        metrics_raw = body.get("metrics")
+                        metrics = NodeMetrics.model_validate(metrics_raw) if metrics_raw else None
+                        node_id = body.get("node_id")
+
+                        node = self.debate_engine.step_debate(
+                            tree_id=t_id,
+                            node_type=node_type,
+                            author_persona_id=author,
+                            parent_node_ids=parent_ids,
+                            claim_summary=claim,
+                            detailed_argument=detailed_arg,
+                            metrics=metrics,
+                            node_id=node_id,
+                        )
+                    res = node.model_dump()
+                    broadcast_sse("debate_step_executed", {"tree_id": t_id, "node": res})
+                    self._send_json(res, status=201)
+                except Exception as e:
+                    self._send_error(f"Debate step failed: {e}", status=400)
+                return
+
+            if sub.endswith("/replay"):
+                t_id = urllib.parse.unquote(sub[:-7])
+                mode = body.get("mode", "virtual_deterministic")
+                try:
+                    replay_res = self.debate_engine.replay_debate_tree(t_id, mode=mode)
+                    broadcast_sse("debate_replayed", replay_res)
+                    self._send_json(replay_res, status=200)
+                except Exception as e:
+                    self._send_error(f"Debate replay failed: {e}", status=400)
+                return
+
         # 1. News Replay: POST /api/news/worldlines/replay
         if path == "/api/news/worldlines/replay":
             run_id = body.get("run_id")
@@ -863,6 +1093,7 @@ class ChronicleServer:
         port: int = 8080,
         storage: Optional[StorageBackend] = None,
         cas: Optional[CASStore] = None,
+        debate_engine: Optional[DebateEngine] = None,
     ):
         self.host = host
         self.port = port
@@ -870,12 +1101,14 @@ class ChronicleServer:
         self.cas = cas or CASStore()
         self.branch_manager = BranchManager(self.storage, self.cas)
         self.replay_engine = ReplayEngine(self.storage, self.cas, self.branch_manager)
+        self.debate_engine = debate_engine or DebateEngine(self.storage, self.cas)
 
         # Inject singletons into request handler
         ChronicleAPIHandler.storage = self.storage
         ChronicleAPIHandler.cas = self.cas
         ChronicleAPIHandler.branch_manager = self.branch_manager
         ChronicleAPIHandler.replay_engine = self.replay_engine
+        ChronicleAPIHandler.debate_engine = self.debate_engine
 
         self.httpd = ThreadedHTTPServer((self.host, self.port), ChronicleAPIHandler)
         self.port = self.httpd.server_address[1]  # Support port=0 (dynamic assignment)

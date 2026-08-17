@@ -2,7 +2,7 @@
 TANUKI Chronicle (知識と仮説の世界樹システム)
 
 Core data plane, event logging infrastructure, hypothesis world tree,
-deterministic/live replay engine, and REST/SSE dashboard for multi-agent systems.
+deterministic/live replay engine, multi-agent debate world tree, and REST/SSE dashboard for multi-agent systems.
 """
 
 from .models import (
@@ -40,6 +40,20 @@ from .models import (
     NewsHistoryItem,
     NewsHistoryResponse,
 )
+from .schemas.debate_models import (
+    DebateNodeType,
+    DebateNodeStatus,
+    DebateEdgeRelation,
+    NodeMetrics,
+    DebatePersona,
+    DebateNode,
+    DebateEdge,
+    ConsensusState,
+    DebateWorldTree,
+    DebateForkRequest,
+    DebateStepRequest,
+    DebateDiffReport,
+)
 from .cas import CASStore
 from .storage import (
     StorageBackend,
@@ -66,11 +80,18 @@ from .tree import ChronicleTree
 from .branch import BranchManager, BranchEngine
 from .replay import ReplayEngine
 from .diff_engine import CausalDiffEngine, DiffEngine
-from .tanuki_news_pipeline import TanukiNewsForkPipeline
+from .tanuki_news_pipeline import TanukiNewsForkPipeline, verify_cron_runner
+from .debate import (
+    DebateEngine,
+    CyclicDebateCausalityException,
+    DebateTreeNotFoundException,
+    DebateNodeNotFoundException,
+    DEFAULT_DEBATE_PERSONAS,
+)
 from .server import ChronicleServer
 from .vault import VaultExporter, generate_tanuki_hash
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "ChronicleTree",
@@ -109,6 +130,23 @@ __all__ = [
     "LatestNewsDigestResponse",
     "NewsHistoryItem",
     "NewsHistoryResponse",
+    "DebateNodeType",
+    "DebateNodeStatus",
+    "DebateEdgeRelation",
+    "NodeMetrics",
+    "DebatePersona",
+    "DebateNode",
+    "DebateEdge",
+    "ConsensusState",
+    "DebateWorldTree",
+    "DebateForkRequest",
+    "DebateStepRequest",
+    "DebateDiffReport",
+    "DebateEngine",
+    "CyclicDebateCausalityException",
+    "DebateTreeNotFoundException",
+    "DebateNodeNotFoundException",
+    "DEFAULT_DEBATE_PERSONAS",
     "CASStore",
     "StorageBackend",
     "JsonlStorageBackend",
@@ -133,5 +171,6 @@ __all__ = [
     "CausalDiffEngine",
     "DiffEngine",
     "TanukiNewsForkPipeline",
+    "verify_cron_runner",
     "ChronicleServer",
 ]
