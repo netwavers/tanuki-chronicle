@@ -137,7 +137,18 @@ python3 -m tanuki_chronicle trace run-task-001 --format mermaid
 
 # トレース整合性とDAGの検証
 python3 -m tanuki_chronicle verify run-task-001
+
+# 書庫（Documents Vault）への同期（Devlog + Telemetry + ASTコンパイル）
+python3 -m tanuki_chronicle sync-vault run-task-001 --title "タスク実行日誌" --compile
 ```
+
+---
+
+## 📚 ドキュメント
+
+- [運用・書庫連携ガイド (Operation & Vault Guide)](docs/OPERATION_GUIDE.md)
+- [システムアーキテクチャ仕様書 (v0.1)](docs/TANUKI_Chronicle_Architecture_v0.1.md)
+- [要求定義仕様書 (v0.1)](docs/TANUKI%20Chronicle%20要求定義仕様書（v0.1）.md)
 
 ---
 

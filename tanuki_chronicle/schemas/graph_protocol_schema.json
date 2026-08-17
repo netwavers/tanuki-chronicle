@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tanuki.local/schemas/chronicle/graph_protocol_schema.json",
+  "title": "TANUKI Chronicle World Tree Graph Protocol Schema",
+  "description": "JSON schema for World Tree Graph Visualization Protocol, including DAG nodes, edges, clusters, timeline spans, and SSE events (v0.1).",
+  "type": "object",
+  "definitions": {
+    "EventStatus": {
+      "type": "string",
+      "enum": ["in_progress", "success", "failure", "retried", "skipped", "blocked"]
+    },
+    "EventType": {
+      "type": "string",
+      "enum": [
+        "task_init",
+        "stage_transition",
+        "agent_invoked",
+        "tool_call_started",
+        "tool_call_completed",
+        "artifact_created",
+        "artifact_consumed",
+        "artifact_updated",
+        "review_evaluated",
+        "hypothesis_branched",
+        "branch_merged",
+        "failure_captured",
+        "task_completed"
+      ]
+    },
+    "NodeType": {
+      "type": "string",
+      "enum": ["event", "artifact", "stage", "hypothesis_branch", "decision", "cluster"]
+    },
+    "EdgeType": {
+      "type": "string",
+      "enum": [
+        "causal",
+        "artifact_input",
+        "artifact_output",
+        "derivation",
+        "branch_fork",
+        "branch_merge"
+      ]
+    },
+    "ToolCallPayload": {
+      "type": "object",
+      "properties": {
+        "tool_name": { "type": "string" },
+        "call_id": { "type": ["string", "null"] },
+        "arguments": { "type": "object" },
+        "result_summary": { "type": ["string", "null"] },
+        "duration_ms": { "type": ["number", "null"], "minimum": 0 },
+        "error": { "type": ["string", "null"] }
+      },
+      "required": ["tool_name"]
+    },
+    "WorldTreeContext": {
+      "type": "object",
+      "properties": {
+        "branch_id": { "type": ["string", "null"] },
+        "hypothesis_id": { "type": ["string", "null"] },
+        "commit_id": { "type": ["string", "null"] },
+        "parent_commit_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "falsification_note": { "type": ["string", "null"] }
+      }
+    },
+    "GraphNode": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "$ref": "#/definitions/NodeType" },
+        "label": { "type": "string" },
+        "sub_label": { "type": ["string", "null"] },
+        "event_type": {
+          "anyOf": [
+            { "$ref": "#/definitions/EventType" },
+            { "type": "null" }
+          ]
+        },
+        "status": { "$ref": "#/definitions/EventStatus" },
+        "stage_id": { "type": ["string", "integer"] },
+        "agent_id": { "type": "string" },
+        "agent_name": { "type": ["string", "null"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "duration_ms": { "type": ["number", "null"], "minimum": 0 },
+        "layer": { "type": "integer", "minimum": 0 },
+        "depth": { "type": "integer", "minimum": 0 },
+        "cluster_id": { "type": ["string", "null"] },
+        "cas_hash": { "type": ["string", "null"] },
+        "input_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "output_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "tool_call": {
+          "anyOf": [
+            { "$ref": "#/definitions/ToolCallPayload" },
+            { "type": "null" }
+          ]
+        },
+        "world_tree": {
+          "anyOf": [
+            { "$ref": "#/definitions/WorldTreeContext" },
+            { "type": "null" }
+          ]
+        },
+        "metrics": { "type": "object", "default": {} },
+        "metadata": { "type": "object", "default": {} }
+      },
+      "required": ["id", "type", "label", "status", "stage_id", "agent_id", "timestamp", "layer", "depth"]
+    },
+    "GraphEdge": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "source": { "type": "string" },
+        "target": { "type": "string" },
+        "type": { "$ref": "#/definitions/EdgeType" },
+        "weight": { "type": "number", "default": 1.0 },
+        "label": { "type": ["string", "null"] },
+        "metadata": { "type": "object", "default": {} }
+      },
+      "required": ["id", "source", "target", "type"]
+    },
+    "GraphCluster": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "type": { "type": "string", "enum": ["stage", "agent", "hypothesis_branch"] },
+        "node_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "collapsed": { "type": "boolean", "default": false },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "total_nodes": { "type": "integer" },
+            "status_counts": { "type": "object" },
+            "duration_ms": { "type": "number" }
+          },
+          "required": ["total_nodes"]
+        }
+      },
+      "required": ["id", "label", "type", "node_ids"]
+    },
+    "GraphStats": {
+      "type": "object",
+      "properties": {
+        "total_events": { "type": "integer", "minimum": 0 },
+        "total_artifacts": { "type": "integer", "minimum": 0 },
+        "total_stages": { "type": "integer", "minimum": 0 },
+        "total_duration_ms": { "type": "number", "minimum": 0 },
+        "status_distribution": { "type": "object" },
+        "max_depth": { "type": "integer", "minimum": 0 },
+        "max_width": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["total_events", "total_artifacts", "total_stages", "total_duration_ms", "max_depth", "max_width"]
+    },
+    "WorldTreeGraphResponse": {
+      "type": "object",
+      "properties": {
+        "run_id": { "type": "string" },
+        "schema_version": { "type": "string", "const": "v0.1" },
+        "generated_at": { "type": "string", "format": "date-time" },
+        "root_node_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "terminal_node_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/GraphNode" }
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/GraphEdge" }
+        },
+        "clusters": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/GraphCluster" }
+        },
+        "stats": { "$ref": "#/definitions/GraphStats" },
+        "viewport_hint": {
+          "type": "object",
+          "properties": {
+            "default_focus_node_id": { "type": ["string", "null"] },
+            "suggested_zoom": { "type": "number", "default": 1.0 }
+          }
+        }
+      },
+      "required": ["run_id", "schema_version", "generated_at", "nodes", "edges", "clusters", "stats"]
+    },
+    "TimelineSpan": {
+      "type": "object",
+      "properties": {
+        "span_id": { "type": "string" },
+        "parent_span_id": { "type": ["string", "null"] },
+        "label": { "type": "string" },
+        "agent_id": { "type": "string" },
+        "agent_name": { "type": ["string", "null"] },
+        "stage_id": { "type": ["string", "integer"] },
+        "start_time": { "type": "string", "format": "date-time" },
+        "end_time": { "type": ["string", "null"], "format": "date-time" },
+        "duration_ms": { "type": ["number", "null"], "minimum": 0 },
+        "status": { "$ref": "#/definitions/EventStatus" },
+        "event_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["span_id", "label", "agent_id", "stage_id", "start_time", "status", "event_ids"]
+    },
+    "TimelineStageGroup": {
+      "type": "object",
+      "properties": {
+        "stage_id": { "type": ["string", "integer"] },
+        "label": { "type": "string" },
+        "start_time": { "type": "string", "format": "date-time" },
+        "end_time": { "type": ["string", "null"], "format": "date-time" },
+        "status": { "$ref": "#/definitions/EventStatus" },
+        "spans": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/TimelineSpan" }
+        }
+      },
+      "required": ["stage_id", "label", "start_time", "status", "spans"]
+    },
+    "TimelineResponse": {
+      "type": "object",
+      "properties": {
+        "run_id": { "type": "string" },
+        "schema_version": { "type": "string", "const": "v0.1" },
+        "start_time": { "type": "string", "format": "date-time" },
+        "end_time": { "type": ["string", "null"], "format": "date-time" },
+        "stages": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/TimelineStageGroup" }
+        }
+      },
+      "required": ["run_id", "schema_version", "start_time", "stages"]
+    },
+    "ArtifactLineageGraphResponse": {
+      "type": "object",
+      "properties": {
+        "target_artifact_id": { "type": "string" },
+        "schema_version": { "type": "string", "const": "v0.1" },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/GraphNode" }
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/GraphEdge" }
+        },
+        "ancestor_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "descendant_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "causal_event_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["target_artifact_id", "schema_version", "nodes", "edges", "ancestor_artifact_ids", "descendant_artifact_ids", "causal_event_ids"]
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/definitions/WorldTreeGraphResponse" },
+    { "$ref": "#/definitions/TimelineResponse" },
+    { "$ref": "#/definitions/ArtifactLineageGraphResponse" }
+  ]
+}

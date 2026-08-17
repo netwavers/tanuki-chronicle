@@ -33,7 +33,9 @@ class CASStore:
 
     @staticmethod
     def _extract_digest(content_hash: str) -> str:
-        """Extract 64-character hexadecimal digest from 'sha256:<hex>' or raw hex."""
+        """Extract 64-character hexadecimal digest from 'sha256:<hex>', 'tanuki://artifact/<hash>', or raw hex."""
+        if content_hash.startswith("tanuki://artifact/"):
+            content_hash = content_hash[len("tanuki://artifact/") :]
         if content_hash.startswith("sha256:"):
             return content_hash.split(":", 1)[1].lower()
         return content_hash.lower()
