@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tanuki.network/schemas/chronicle/v0.2/branch.json",
+  "title": "HypothesisBranchSchema",
+  "description": "JSON Schema for TANUKI Chronicle Hypothesis World Tree Branching, Replay, and Causal DAG exploration.",
+  "definitions": {
+    "CausalDiffRecord": {
+      "type": "object",
+      "description": "Structured difference in parameters, input artifacts, or decisions at the fork point.",
+      "properties": {
+        "modified_params": {
+          "type": "object",
+          "description": "Overridden hyperparameters, model configs, or search strategies.",
+          "additionalProperties": true
+        },
+        "injected_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of new or modified CAS artifact hashes/IDs introduced in this branch."
+        },
+        "overridden_tool_call": {
+          "type": ["object", "null"],
+          "description": "Customized or injected tool execution parameters.",
+          "additionalProperties": true
+        },
+        "reason": {
+          "type": "string",
+          "description": "Explanation or scientific hypothesis motivating the branch fork."
+        }
+      },
+      "additionalProperties": true
+    },
+    "HypothesisBranch": {
+      "type": "object",
+      "description": "A single hypothesis exploration branch within the Chronicle World Tree.",
+      "required": [
+        "branch_id",
+        "run_id",
+        "fork_point_event_id",
+        "fork_point_timestamp",
+        "hypothesis_label",
+        "causal_diff",
+        "status",
+        "created_by_agent_id",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "branch_id": {
+          "type": "string",
+          "description": "Unique branch identifier (e.g. 'br_hypo_01' or UUID)."
+        },
+        "run_id": {
+          "type": "string",
+          "description": "Identifier for the top-level execution run/session."
+        },
+        "parent_branch_id": {
+          "type": ["string", "null"],
+          "description": "Identifier of the parent branch, or null for root branch (main)."
+        },
+        "fork_point_event_id": {
+          "type": "string",
+          "description": "Immutable event ID where this branch split from parent timeline."
+        },
+        "fork_point_timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC timestamp of the fork point event."
+        },
+        "hypothesis_label": {
+          "type": "string",
+          "description": "Summary label or title of the hypothesis under test."
+        },
+        "hypothesis_details": {
+          "type": ["string", "null"],
+          "description": "Extended description, expectations, and validation criteria."
+        },
+        "causal_diff": {
+          "$ref": "#/definitions/CausalDiffRecord"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "converged", "falsified", "merged", "abandoned"],
+          "description": "Lifecycle state of the hypothesis branch."
+        },
+        "falsification_evidence": {
+          "type": ["string", "null"],
+          "description": "Falsification rationale or reference to CAS failure artifact if rejected."
+        },
+        "head_event_id": {
+          "type": ["string", "null"],
+          "description": "Latest event ID appended to this branch."
+        },
+        "merkle_root_hash": {
+          "type": ["string", "null"],
+          "description": "Cumulative SHA-256 Merkle root hash of current branch state."
+        },
+        "created_by_agent_id": {
+          "type": "string",
+          "description": "ID of agent or user who instantiated the branch."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp."
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Additional domain-specific tags and scoring metrics.",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "ReplaySession": {
+      "type": "object",
+      "description": "State tracking for deterministic or live execution replay.",
+      "required": [
+        "replay_session_id",
+        "source_run_id",
+        "source_branch_id",
+        "start_event_id",
+        "current_event_id",
+        "mode",
+        "status",
+        "created_at"
+      ],
+      "properties": {
+        "replay_session_id": {
+          "type": "string",
+          "description": "Globally unique replay session ID."
+        },
+        "source_run_id": {
+          "type": "string",
+          "description": "Run ID being replayed."
+        },
+        "source_branch_id": {
+          "type": "string",
+          "description": "Branch ID being replayed."
+        },
+        "start_event_id": {
+          "type": "string",
+          "description": "First event node of the replay sequence."
+        },
+        "target_event_id": {
+          "type": ["string", "null"],
+          "description": "Termination event node for partial replay."
+        },
+        "current_event_id": {
+          "type": "string",
+          "description": "Current playback cursor event ID."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["virtual_deterministic", "live_divergence"],
+          "description": "Replay execution mode."
+        },
+        "step_delay_ms": {
+          "type": "number",
+          "minimum": 0,
+          "default": 500,
+          "description": "UI playback interval in milliseconds."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["initialized", "playing", "paused", "completed", "aborted"],
+          "description": "Playback state."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Session creation timestamp."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "$ref": "#/definitions/HypothesisBranch"
+}

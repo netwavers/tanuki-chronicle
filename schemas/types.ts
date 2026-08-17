@@ -1,8 +1,8 @@
 /**
- * TANUKI Chronicle - Core Data Model & Type Definitions (v0.1)
+ * TANUKI Chronicle - Core Data Model & Type Definitions (v0.2 / Stage 8)
  * 
  * Defines the formal types for Event Log, Execution Trace DAG, 
- * and Artifact Lineage (Merkle Provenance).
+ * Artifact Lineage (Merkle Provenance), and Hypothesis World Tree (Branching & Replay).
  */
 
 export type EventStatus = 
@@ -27,6 +27,29 @@ export type EventType =
   | 'branch_merged'
   | 'failure_captured'
   | 'task_completed';
+
+export type BranchStatus =
+  | 'active'
+  | 'converged'
+  | 'falsified'
+  | 'merged'
+  | 'abandoned';
+
+export type ReplayMode =
+  | 'virtual_deterministic'
+  | 'live_divergence';
+
+export type ReplayStatus =
+  | 'initialized'
+  | 'playing'
+  | 'paused'
+  | 'completed'
+  | 'aborted';
+
+export type MergeStrategy =
+  | 'fast_forward'
+  | 'three_way_causal_merge'
+  | 'squash_lineage';
 
 export interface ToolCallPayload {
   tool_name: string;
@@ -107,4 +130,80 @@ export interface ExecutionTraceSpan {
   end_time?: string;
   events: TanukiChronicleEvent[];
   status: EventStatus;
+}
+
+export interface CausalDiffRecord {
+  modified_params?: Record<string, unknown>;
+  injected_artifact_ids?: string[];
+  overridden_tool_call?: Record<string, unknown> | null;
+  reason?: string;
+  [key: string]: unknown;
+}
+
+export interface HypothesisBranch {
+  branch_id: string;
+  run_id: string;
+  parent_branch_id: string | null;
+  fork_point_event_id: string;
+  fork_point_timestamp: string;
+  hypothesis_label: string;
+  hypothesis_details?: string | null;
+  causal_diff: CausalDiffRecord;
+  status: BranchStatus;
+  falsification_evidence?: string | null;
+  head_event_id?: string | null;
+  merkle_root_hash?: string | null;
+  created_by_agent_id: string;
+  created_at: string;
+  updated_at: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ReplaySession {
+  replay_session_id: string;
+  source_run_id: string;
+  source_branch_id: string;
+  start_event_id: string;
+  target_event_id?: string | null;
+  current_event_id: string;
+  mode: ReplayMode;
+  step_delay_ms?: number;
+  status: ReplayStatus;
+  created_at: string;
+}
+
+export interface ForkRequest {
+  run_id: string;
+  source_event_id: string;
+  source_branch_id?: string | null;
+  hypothesis_label: string;
+  hypothesis_details?: string | null;
+  causal_diff?: CausalDiffRecord;
+  created_by_agent_id: string;
+}
+
+export interface BranchMergeRequest {
+  target_branch_id: string;
+  merge_strategy?: MergeStrategy;
+  decision_rationale: string;
+  reviewed_by_agent_id: string;
+}
+
+export interface BranchDiffResponse {
+  lca_event_id: string;
+  branch_a: {
+    branch_id: string;
+    events_count: number;
+    head_event_id?: string | null;
+  };
+  branch_b: {
+    branch_id: string;
+    events_count: number;
+    head_event_id?: string | null;
+  };
+  artifact_diff: {
+    added: string[];
+    removed: string[];
+    modified: string[];
+  };
 }
