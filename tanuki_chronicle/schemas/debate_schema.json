@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tanuki-chronicle.local/schemas/debate_schema.json",
+  "title": "DebateWorldTreeSchema",
+  "description": "JSON Schema definition for TANUKI Chronicle Multi-Agent Debate World Tree (Phase 3)",
+  "type": "object",
+  "required": [
+    "tree_id",
+    "topic",
+    "root_context_event_id",
+    "max_rounds",
+    "participants",
+    "nodes",
+    "edges",
+    "consensus_state",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "tree_id": {
+      "type": "string",
+      "pattern": "^tree_deb_[a-zA-Z0-9_-]+$"
+    },
+    "topic": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "root_context_event_id": {
+      "type": "string"
+    },
+    "max_rounds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DebatePersona"
+      },
+      "minItems": 1
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DebateNode"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DebateEdge"
+      }
+    },
+    "consensus_state": {
+      "$ref": "#/$defs/ConsensusState"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "DebatePersona": {
+      "type": "object",
+      "required": ["persona_id", "name", "role", "epistemic_stance", "temperature"],
+      "properties": {
+        "persona_id": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "epistemic_stance": { "type": "string" },
+        "temperature": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0
+        }
+      }
+    },
+    "DebateNode": {
+      "type": "object",
+      "required": [
+        "node_id",
+        "tree_id",
+        "node_type",
+        "author_persona_id",
+        "epoch",
+        "parent_node_ids",
+        "claim_summary",
+        "cas_payload_hash",
+        "merkle_hash",
+        "status",
+        "metrics",
+        "created_at"
+      ],
+      "properties": {
+        "node_id": { "type": "string" },
+        "tree_id": { "type": "string" },
+        "node_type": {
+          "type": "string",
+          "enum": [
+            "hypothesis",
+            "argument",
+            "counter_argument",
+            "synthesis",
+            "consensus",
+            "rejection"
+          ]
+        },
+        "author_persona_id": { "type": "string" },
+        "epoch": { "type": "integer", "minimum": 0 },
+        "parent_node_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "claim_summary": { "type": "string", "maxLength": 500 },
+        "cas_payload_hash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "merkle_hash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["proposed", "under_debate", "falsified", "accepted", "superseded"]
+        },
+        "metrics": {
+          "$ref": "#/$defs/NodeMetrics"
+        },
+        "metadata": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "DebateEdge": {
+      "type": "object",
+      "required": ["edge_id", "source_node_id", "target_node_id", "relation", "weight"],
+      "properties": {
+        "edge_id": { "type": "string" },
+        "source_node_id": { "type": "string" },
+        "target_node_id": { "type": "string" },
+        "relation": {
+          "type": "string",
+          "enum": ["proposes", "supports", "refutes", "synthesizes", "resolves"]
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "metadata": { "type": "object" }
+      }
+    },
+    "NodeMetrics": {
+      "type": "object",
+      "required": ["logical_soundness", "empirical_evidence_score", "novelty_score"],
+      "properties": {
+        "logical_soundness": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "empirical_evidence_score": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "novelty_score": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+      }
+    },
+    "ConsensusState": {
+      "type": "object",
+      "required": ["is_resolved", "agreement_score"],
+      "properties": {
+        "is_resolved": { "type": "boolean" },
+        "winning_node_id": { "type": ["string", "null"] },
+        "agreement_score": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "resolution_summary": { "type": ["string", "null"] },
+        "resolved_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  }
+}
