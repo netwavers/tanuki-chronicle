@@ -295,27 +295,35 @@ class GrammarAuditor:
             )
 
     def _find_elementary_cycles(self, graph: Dict[str, Set[str]]) -> List[List[str]]:
-        """Find all simple cycles using Johnson's / Tarjan-style DFS."""
+        """Find elementary cycles of length >= 2 by exploring non-trivial SCCs iteratively."""
         all_cycles: List[List[str]] = []
         nodes = sorted(graph.keys())
+        first_sccs = self._tarjan_scc(graph, nodes)
 
-        for start_node in nodes:
-            visited: List[str] = [start_node]
-            visited_set: Set[str] = {start_node}
+        for comp in first_sccs:
+            if len(comp) < 2:
+                continue
+            comp_set = set(comp)
+            subgraph = {u: sorted(graph.get(u, set()) & comp_set) for u in comp}
+            comp_nodes = sorted(comp)
 
-            def _dfs(curr: str) -> None:
-                for nxt in sorted(graph.get(curr, set())):
-                    if nxt == start_node:
-                        if len(visited) >= 2:
-                            all_cycles.append(list(visited))
-                    elif nxt not in visited_set and nxt > start_node:
-                        visited.append(nxt)
-                        visited_set.add(nxt)
-                        _dfs(nxt)
-                        visited_set.remove(nxt)
-                        visited.pop()
+            for start_node in comp_nodes:
+                stack = [(start_node, [start_node], iter(subgraph.get(start_node, [])))]
+                visited_set = {start_node}
 
-            _dfs(start_node)
+                while stack:
+                    curr, path, children = stack[-1]
+                    try:
+                        nxt = next(children)
+                        if nxt == start_node:
+                            if len(path) >= 2:
+                                all_cycles.append(list(path))
+                        elif nxt not in visited_set and nxt > start_node:
+                            visited_set.add(nxt)
+                            stack.append((nxt, path + [nxt], iter(subgraph.get(nxt, []))))
+                    except StopIteration:
+                        stack.pop()
+                        visited_set.discard(curr)
         return all_cycles
 
     # -------------------------------------------------------------------------
@@ -357,8 +365,8 @@ class GrammarAuditor:
     # -------------------------------------------------------------------------
     # Pass 5: Strongly Connected Components (SCC) & Stratification
     # -------------------------------------------------------------------------
-    def _pass5_scc_and_stratification(self) -> None:
-        nodes = list(self.grammar.rules.keys())
+    def _tarjan_scc(self, graph: Dict[str, Set[str]], all_nodes: List[str]) -> List[List[str]]:
+        """Iterative Tarjan SCC algorithm supporting arbitrarily deep call trees."""
         idx = 0
         indices: Dict[str, int] = {}
         lowlinks: Dict[str, int] = {}
@@ -366,37 +374,55 @@ class GrammarAuditor:
         stack: List[str] = []
         sccs: List[List[str]] = []
 
-        def _strongconnect(v: str) -> None:
-            nonlocal idx
-            indices[v] = idx
-            lowlinks[v] = idx
+        for root in all_nodes:
+            if root in indices:
+                continue
+
+            call_stack = [(root, iter(sorted(graph.get(root, set()))))]
+            indices[root] = idx
+            lowlinks[root] = idx
             idx += 1
-            stack.append(v)
-            on_stack[v] = True
+            stack.append(root)
+            on_stack[root] = True
 
-            # Only follow edges to defined rules
-            for w in self.dependency_graph.get(v, set()):
-                if w not in self.grammar.rules:
-                    continue
-                if w not in indices:
-                    _strongconnect(w)
-                    lowlinks[v] = min(lowlinks[v], lowlinks[w])
-                elif on_stack[w]:
-                    lowlinks[v] = min(lowlinks[v], indices[w])
+            while call_stack:
+                v, children = call_stack[-1]
+                try:
+                    w = next(children)
+                    if w not in graph:
+                        continue
+                    if w not in indices:
+                        indices[w] = idx
+                        lowlinks[w] = idx
+                        idx += 1
+                        stack.append(w)
+                        on_stack[w] = True
+                        call_stack.append((w, iter(sorted(graph.get(w, set())))))
+                    elif on_stack[w]:
+                        lowlinks[v] = min(lowlinks[v], indices[w])
+                except StopIteration:
+                    call_stack.pop()
+                    if call_stack:
+                        parent, _ = call_stack[-1]
+                        lowlinks[parent] = min(lowlinks[parent], lowlinks[v])
+                    if lowlinks[v] == indices[v]:
+                        comp = []
+                        while True:
+                            node = stack.pop()
+                            on_stack[node] = False
+                            comp.append(node)
+                            if node == v:
+                                break
+                        sccs.append(comp)
+        return sccs
 
-            if lowlinks[v] == indices[v]:
-                component: List[str] = []
-                while True:
-                    w = stack.pop()
-                    on_stack[w] = False
-                    component.append(w)
-                    if w == v:
-                        break
-                sccs.append(component)
-
-        for node in nodes:
-            if node not in indices:
-                _strongconnect(node)
+    def _pass5_scc_and_stratification(self) -> None:
+        nodes = list(self.grammar.rules.keys())
+        valid_dep_graph = {
+            u: {v for v in self.dependency_graph.get(u, set()) if v in self.grammar.rules}
+            for u in nodes
+        }
+        sccs = self._tarjan_scc(valid_dep_graph, nodes)
 
         # Record SCC clusters: components with size > 1 or self-referencing size == 1
         for comp in sccs:
@@ -422,26 +448,29 @@ class GrammarAuditor:
                     if u_comp != v_comp:
                         comp_edges[u_comp].add(v_comp)
 
-        # Compute bottom-up stratum rank for each SCC component
+        # Compute bottom-up stratum rank for each SCC component using topological queue
         # Leaves (comp with no outgoing edges to other comps) get rank 0
-        comp_rank: Dict[int, int] = {}
+        comp_count = len(sccs)
+        rev_edges: Dict[int, Set[int]] = defaultdict(set)
+        out_degree: Dict[int, int] = {}
 
-        def _get_comp_rank(c: int, visited: Set[int]) -> int:
-            if c in comp_rank:
-                return comp_rank[c]
-            if not comp_edges[c]:
-                comp_rank[c] = 0
-                return 0
-            visited.add(c)
-            max_child_rank = 0
-            for child in comp_edges[c]:
-                if child not in visited:
-                    max_child_rank = max(max_child_rank, _get_comp_rank(child, set(visited)) + 1)
-            comp_rank[c] = max_child_rank
-            return max_child_rank
+        for u in range(comp_count):
+            children = comp_edges.get(u, set())
+            out_degree[u] = len(children)
+            for v in children:
+                rev_edges[v].add(u)
 
-        for c_idx in range(len(sccs)):
-            _get_comp_rank(c_idx, set())
+        comp_rank: Dict[int, int] = {u: 0 for u in range(comp_count)}
+        queue = deque([u for u in range(comp_count) if out_degree[u] == 0])
+
+        while queue:
+            curr = queue.popleft()
+            curr_r = comp_rank[curr]
+            for parent in rev_edges.get(curr, set()):
+                comp_rank[parent] = max(comp_rank[parent], curr_r + 1)
+                out_degree[parent] -= 1
+                if out_degree[parent] == 0:
+                    queue.append(parent)
 
         # Group rules by stratum rank
         for c_idx, comp in enumerate(sccs):

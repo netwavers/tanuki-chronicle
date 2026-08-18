@@ -288,5 +288,56 @@ class TestGrammarFiles(unittest.TestCase):
             self.assertIsNotNone(rep)
 
 
+class TestScaleAndEdgeCases(unittest.TestCase):
+    """Test large scale grammars (1,000 rules), deep DAG chains, and edge cases."""
+
+    def test_large_scale_grammar_performance(self):
+        rules = []
+        for i in range(1000):
+            if i == 0:
+                rules.append(f'@entry Rule_{i} ::= Rule_{i+1} ;')
+            elif i < 999:
+                rules.append(f'Rule_{i} ::= Rule_{i+1} | "val_{i}" ;')
+            else:
+                rules.append(f'Rule_{i} ::= "end" ;')
+        large_ebnf = "\n".join(rules)
+
+        g = parse_ebnf(large_ebnf)
+        self.assertEqual(len(g.rules), 1000)
+
+        rep = audit_grammar(g)
+        self.assertTrue(rep.is_valid)
+        self.assertEqual(len(rep.dead_rules), 0)
+        self.assertEqual(len(rep.dangling_symbols), 0)
+        self.assertEqual(max(rep.strata_layers.keys()), 999)
+
+    def test_multi_nested_nullable_left_recursion(self):
+        ebnf = """
+        A ::= B C A ;
+        B ::= [D] ;
+        C ::= [E] ;
+        D ::= 'd' ;
+        E ::= 'e' ;
+        """
+        g = parse_ebnf(ebnf)
+        rep = audit_grammar(g)
+        self.assertFalse(rep.is_valid)
+        codes = [d.code for d in rep.diagnostics]
+        self.assertIn("E002_NULLABLE_LEFT_RECURSION", codes)
+
+    def test_isolated_dead_recursive_island(self):
+        ebnf = """
+        @entry Main ::= 'entry' ;
+        IslandA ::= IslandB ;
+        IslandB ::= IslandA | 'dead' ;
+        """
+        g = parse_ebnf(ebnf)
+        rep = audit_grammar(g)
+        self.assertIn("IslandA", rep.dead_rules)
+        self.assertIn("IslandB", rep.dead_rules)
+        self.assertEqual(len(rep.scc_clusters), 1)
+        self.assertEqual(sorted(rep.scc_clusters[0]), ["IslandA", "IslandB"])
+
+
 if __name__ == "__main__":
     unittest.main()
