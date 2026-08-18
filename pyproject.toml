@@ -18,6 +18,7 @@ dependencies = [
 
 [project.scripts]
 tanuki-chronicle = "tanuki_chronicle.cli:main"
+tanuki-ebnf = "tanuki_chronicle.ebnf.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

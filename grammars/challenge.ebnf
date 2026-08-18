@@ -1,0 +1,32 @@
+(* Complex Edge-Case Grammar with Exceptions and Multi-Branches *)
+@title("Challenge EBNF Grammar");
+@entry
+
+Document ::= { Element } ;
+Element ::= Block | Inline | Comment ;
+
+Block ::= Heading | Paragraph | CodeBlock | ListBlock ;
+Heading ::= ( "#" | "##" | "###" ) Space Text Newline ;
+Paragraph ::= Text Newline ;
+CodeBlock ::= "```" [ Lang ] Newline { AnyChar - "```" } "```" Newline ;
+ListBlock ::= 1 * ListItem ;
+ListItem ::= "-" Space Inline Newline ;
+
+Inline ::= Strong | Emphasis | PlainText ;
+Strong ::= "**" PlainText "**" ;
+Emphasis ::= "*" PlainText "*" ;
+
+Comment ::= "<!--" { AnyChar - "-->" } "-->" ;
+
+@lexer
+Lang ::= /[a-zA-Z0-9_-]+/ ;
+@lexer
+Text ::= /[^\r\n]+/ ;
+@lexer
+PlainText ::= /[^\r\n*`]+/ ;
+@lexer
+Space ::= /[ \t]+/ ;
+@lexer
+Newline ::= /\r?\n/ ;
+@lexer
+AnyChar ::= /[\s\S]/ ;

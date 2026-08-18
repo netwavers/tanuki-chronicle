@@ -1,0 +1,10 @@
+(* Arithmetic Expressions with Direct Left Recursion *)
+@title("Arithmetic Expression Grammar");
+@entry;
+
+Expr ::= Expr "+" Term | Expr "-" Term | Term ;
+Term ::= Term "*" Factor | Term "/" Factor | Factor ;
+Factor ::= Number | "(" Expr ")" ;
+
+@lexer;
+Number ::= /[0-9]+/ ;

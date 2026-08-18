@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSON Grammar (RFC 8259) - TANUKI Chronicle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-color: #334155;
+            --accent-blue: #38bdf8;
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --accent-purple: #a855f7;
+            --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+            --font-mono: 'Fira Code', ui-monospace, monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Header Bar */
+        header {
+            background-color: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            font-size: 24px;
+        }
+
+        .brand-title {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+        }
+
+        .brand-subtitle {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .stats-bar {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .stat-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            background-color: var(--bg-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .status-pill {
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .status-valid {
+            background-color: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+        .status-error {
+            background-color: rgba(244, 63, 94, 0.2);
+            color: #fb7185;
+            border: 1px solid rgba(244, 63, 94, 0.4);
+        }
+        .status-warning {
+            background-color: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+        }
+
+        /* App Layout */
+        .main-layout {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 300px;
+            background-color: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .search-box {
+            padding: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .search-input {
+            width: 100%;
+            background-color: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-family: var(--font-sans);
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .search-input:focus {
+            border-color: var(--accent-blue);
+        }
+
+        .rule-list {
+            flex: 1;
+            overflow-y: auto;
+            list-style: none;
+            padding: 8px;
+        }
+
+        .rule-item {
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            transition: background-color 0.15s, border-color 0.15s;
+            border: 1px solid transparent;
+        }
+
+        .rule-item:hover {
+            background-color: var(--bg-tertiary);
+        }
+
+        .rule-item.active {
+            background-color: #1e3a8a;
+            border-color: var(--accent-blue);
+        }
+
+        .rule-item-name {
+            font-size: 13px;
+            font-weight: 600;
+            font-family: var(--font-mono);
+            color: var(--text-primary);
+        }
+
+        .rule-item-badges {
+            display: flex;
+            gap: 4px;
+        }
+
+        .badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+        .badge-rank { background-color: var(--bg-tertiary); color: var(--text-secondary); }
+        .badge-entry { background-color: #0369a1; color: #bae6fd; }
+        .badge-lexer { background-color: #475569; color: #e2e8f0; }
+        .badge-error { background-color: #9f1239; color: #fecdd3; }
+        .badge-warning { background-color: #92400e; color: #fde68a; }
+        .badge-scc { background-color: #0e7490; color: #cffafe; }
+
+        /* Content Area */
+        .content-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-primary);
+            overflow: hidden;
+        }
+
+        /* Navigation Tabs */
+        .tabs-bar {
+            display: flex;
+            align-items: center;
+            background-color: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 0 16px;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 12px 16px;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: color 0.15s, border-color 0.15s;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-primary);
+        }
+
+        .tab-btn.active {
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
+        }
+
+        .tab-content {
+            flex: 1;
+            display: none;
+            overflow: auto;
+            padding: 24px;
+        }
+
+        .tab-content.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Railroad Diagram Pane */
+        .railroad-pane {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 16px;
+            min-height: 100%;
+        }
+
+        .railroad-toolbar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: var(--bg-secondary);
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .railroad-viewer-card {
+            width: 100%;
+            background-color: #1e293b;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .railroad-viewer-card svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Diagnostics & Audit Pane */
+        .audit-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-primary);
+        }
+
+        .diag-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .diag-table th, .diag-table td {
+            padding: 10px 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .diag-table th {
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.05em;
+        }
+
+        .code-block {
+            background-color: #090d16;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.6;
+            color: #e2e8f0;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+
+        .btn {
+            background-color: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: background-color 0.15s;
+        }
+        .btn:hover {
+            background-color: #475569;
+        }
+        .btn-primary {
+            background-color: #0284c7;
+            border-color: #0284c7;
+        }
+        .btn-primary:hover {
+            background-color: #0369a1;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <span class="brand-icon">🌲</span>
+            <div>
+                <div class="brand-title">JSON Grammar (RFC 8259)</div>
+                <div class="brand-subtitle">TANUKI Chronicle EBNF Visualizer & Audit Engine</div>
+            </div>
+        </div>
+        <div class="stats-bar">
+            <div class="stat-badge">
+                <span>Rules:</span> <strong>7</strong>
+            </div>
+            <div class="stat-badge">
+                <span>Entry:</span> <strong>JSON</strong>
+            </div>
+            <div class="stat-badge">
+                <span>Max Depth:</span> <strong>Level 2</strong>
+            </div>
+            <div class="status-pill status-valid">
+                VALID
+            </div>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="search-box">
+                <input type="text" id="ruleSearch" class="search-input" placeholder="Search rules (e.g. Expr, Statement)...">
+            </div>
+            <ul id="ruleList" class="rule-list">
+                <!-- Generated by JS -->
+            </ul>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="content-area">
+            <nav class="tabs-bar">
+                <button class="tab-btn active" onclick="switchTab('railroad')">🛤️ Railroad Diagram</button>
+                <button class="tab-btn" onclick="switchTab('dag')">🕸️ Dependency DAG</button>
+                <button class="tab-btn" onclick="switchTab('ast')">🌳 Expression AST</button>
+                <button class="tab-btn" onclick="switchTab('audit')">🛡️ Static Audit Report (0)</button>
+                <button class="tab-btn" onclick="switchTab('source')">📝 Source EBNF</button>
+            </nav>
+
+            <!-- Tab 1: Railroad Diagram -->
+            <section id="tab-railroad" class="tab-content active">
+                <div class="railroad-pane">
+                    <div class="railroad-toolbar">
+                        <div style="font-weight: 700; font-family: var(--font-mono);" id="currentRuleTitle">Loading rule...</div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn" onclick="exportCurrentSvg()">⬇️ Export SVG</button>
+                            <button class="btn" onclick="showAllRailroads()">📑 Render All Rules</button>
+                        </div>
+                    </div>
+                    <div id="railroadContainer" class="railroad-viewer-card">
+                        <!-- SVG injected here -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 2: Rule Dependency DAG -->
+            <section id="tab-dag" class="tab-content">
+                <div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-weight: 700;">Grammar Rule Dependency DAG (Hierarchical & Recurrence Flow)</div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn" onclick="copyMermaidDag()">📋 Copy Mermaid</button>
+                        <button class="btn" onclick="copyDotDag()">📋 Copy Graphviz DOT</button>
+                    </div>
+                </div>
+                <div class="card" style="flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto;">
+                    <div class="mermaid" id="mermaidDagContainer">
+graph TD
+    %% Style Definitions
+    classDef default fill:#ffffff,stroke:#333333,stroke-width:1px;
+    classDef entry fill:#d1ecf1,stroke:#0c5460,stroke-width:2px;
+    classDef lexer fill:#e2e3e5,stroke:#383d41,stroke-width:1px;
+    classDef error fill:#ffcccc,stroke:#cc0000,stroke-width:2px;
+    classDef warning fill:#fff3cd,stroke:#856404,stroke-width:1px;
+    classDef scc fill:#e8f4f8,stroke:#17a2b8,stroke-dasharray: 5 5;
+
+    subgraph Cluster_SCC_0["再帰クラスタ: Group 1 (Rank 1)"]
+        Array["Array (Rank 1)"]
+        Member["Member (Rank 1)"]
+        Object["Object (Rank 1)"]
+        Value["Value (Rank 1)"]
+    end
+
+    JSON["JSON (Rank 2) [Entry]"]
+    Number["Number (Rank 0) [Lexer]"]
+    String["String (Rank 0) [Lexer]"]
+
+    class JSON entry;
+    class Number lexer;
+    class String lexer;
+
+    Array --> Value
+    JSON --> Value
+    Member --> String
+    Member --> Value
+    Object --> Member
+    Value --> Array
+    Value --> Number
+    Value --> Object
+    Value --> String
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 3: Expression AST -->
+            <section id="tab-ast" class="tab-content">
+                <div style="margin-bottom: 12px; font-weight: 700;">Expression Operator AST Tree for Selected Rule</div>
+                <div class="card" style="flex: 1; overflow: auto;">
+                    <pre class="code-block" id="astJsonContainer"></pre>
+                </div>
+            </section>
+
+            <!-- Tab 4: Static Audit Report -->
+            <section id="tab-audit" class="tab-content">
+                <div class="audit-grid">
+                    <div class="card">
+                        <div class="card-title">🔍 Left Recursion & Cycles</div>
+                        <div style="font-size: 24px; font-weight: 700; color: #34d399;">
+                            0 Cycles (Safe)
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">⚠️ Dead Rules (Unreachable)</div>
+                        <div style="font-size: 24px; font-weight: 700; color: #34d399;">
+                            0 Rules
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">❌ Dangling Symbols (Undefined)</div>
+                        <div style="font-size: 24px; font-weight: 700; color: #34d399;">
+                            0 Symbols
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">🔄 Mutual Recursion (SCC Clusters)</div>
+                        <div style="font-size: 24px; font-weight: 700; color: var(--accent-cyan);">
+                            1 Clusters
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-bottom: 24px;">
+                    <div class="card-title">📋 Static Diagnostics (0)</div>
+                    <table class="diag-table">
+                        <thead>
+                            <tr>
+                                <th>Severity</th>
+                                <th>Code</th>
+                                <th>Rule</th>
+                                <th>Message</th>
+                                <th>Suggested Fix</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="5" style="text-align:center; color:#34d399; padding:20px;">✨ No diagnostics issues found! The grammar passed all static audit passes.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">🏗️ Stratification Layers (Bottom-Up Hierarchy)</div>
+                    <table class="diag-table">
+                        <thead>
+                            <tr>
+                                <th>Stratum Layer</th>
+                                <th>Level Type</th>
+                                <th>Rules in Layer</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><strong>Layer 0</strong></td><td>Lexer / Terminal</td><td><code>Number, String</code></td></tr><tr><td><strong>Layer 1</strong></td><td>Compound / Expression</td><td><code>Array, Member, Object, Value</code></td></tr><tr><td><strong>Layer 2</strong></td><td>Top-Level / Entry</td><td><code>JSON</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tab 5: Source EBNF -->
+            <section id="tab-source" class="tab-content">
+                <div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-weight: 700;">Grammar Source Definition</div>
+                    <button class="btn" onclick="copySource()">📋 Copy EBNF</button>
+                </div>
+                <pre class="code-block" id="sourceCodeBlock">(* Complete RFC 8259 JSON EBNF Grammar *)
+@title(&quot;JSON Grammar (RFC 8259)&quot;);
+@entry
+
+JSON ::= Value ;
+
+Value ::= Object | Array | String | Number | &quot;true&quot; | &quot;false&quot; | &quot;null&quot; ;
+
+Object ::= &quot;{&quot; [ Member { &quot;,&quot; Member } ] &quot;}&quot; ;
+Member ::= String &quot;:&quot; Value ;
+
+Array ::= &quot;[&quot; [ Value { &quot;,&quot; Value } ] &quot;]&quot; ;
+
+@lexer
+String ::= /&quot;([^&quot;\\]|\\.)*&quot;/ ;
+
+@lexer
+Number ::= /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/ ;
+</pre>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const GRAMMAR = {"title":"JSON Grammar (RFC 8259)","rules":{"JSON":{"name":"JSON","expression":{"type":"NonTerminal","span":{"start_line":5,"start_col":10,"end_line":5,"end_col":15},"nullable":false,"rule_name":"Value"},"annotations":["@entry"],"span":{"start_line":5,"start_col":1,"end_line":5,"end_col":17},"is_entry":true,"is_lexer":false},"Value":{"name":"Value","expression":{"type":"Choice","span":{"start_line":7,"start_col":11,"end_line":7,"end_col":71},"nullable":false,"alternatives":[{"type":"NonTerminal","span":{"start_line":7,"start_col":11,"end_line":7,"end_col":17},"nullable":false,"rule_name":"Object"},{"type":"NonTerminal","span":{"start_line":7,"start_col":20,"end_line":7,"end_col":25},"nullable":false,"rule_name":"Array"},{"type":"NonTerminal","span":{"start_line":7,"start_col":28,"end_line":7,"end_col":34},"nullable":false,"rule_name":"String"},{"type":"NonTerminal","span":{"start_line":7,"start_col":37,"end_line":7,"end_col":43},"nullable":false,"rule_name":"Number"},{"type":"Terminal","span":{"start_line":7,"start_col":46,"end_line":7,"end_col":52},"nullable":false,"value":"true","is_regex":false},{"type":"Terminal","span":{"start_line":7,"start_col":55,"end_line":7,"end_col":62},"nullable":false,"value":"false","is_regex":false},{"type":"Terminal","span":{"start_line":7,"start_col":65,"end_line":7,"end_col":71},"nullable":false,"value":"null","is_regex":false}]},"annotations":[],"span":{"start_line":7,"start_col":1,"end_line":7,"end_col":73},"is_entry":false,"is_lexer":false},"Object":{"name":"Object","expression":{"type":"Sequence","span":{"start_line":9,"start_col":12,"end_line":9,"end_col":45},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":9,"start_col":12,"end_line":9,"end_col":15},"nullable":false,"value":"{","is_regex":false},{"type":"Optional","span":{"start_line":9,"start_col":16,"end_line":9,"end_col":41},"nullable":true,"element":{"type":"Sequence","span":{"start_line":9,"start_col":18,"end_line":9,"end_col":39},"nullable":false,"elements":[{"type":"NonTerminal","span":{"start_line":9,"start_col":18,"end_line":9,"end_col":24},"nullable":false,"rule_name":"Member"},{"type":"Repetition","span":{"start_line":9,"start_col":25,"end_line":9,"end_col":39},"nullable":true,"element":{"type":"Sequence","span":{"start_line":9,"start_col":27,"end_line":9,"end_col":37},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":9,"start_col":27,"end_line":9,"end_col":30},"nullable":false,"value":",","is_regex":false},{"type":"NonTerminal","span":{"start_line":9,"start_col":31,"end_line":9,"end_col":37},"nullable":false,"rule_name":"Member"}]},"min_occurs":0}]}},{"type":"Terminal","span":{"start_line":9,"start_col":42,"end_line":9,"end_col":45},"nullable":false,"value":"}","is_regex":false}]},"annotations":[],"span":{"start_line":9,"start_col":1,"end_line":9,"end_col":47},"is_entry":false,"is_lexer":false},"Member":{"name":"Member","expression":{"type":"Sequence","span":{"start_line":10,"start_col":12,"end_line":10,"end_col":28},"nullable":false,"elements":[{"type":"NonTerminal","span":{"start_line":10,"start_col":12,"end_line":10,"end_col":18},"nullable":false,"rule_name":"String"},{"type":"Terminal","span":{"start_line":10,"start_col":19,"end_line":10,"end_col":22},"nullable":false,"value":":","is_regex":false},{"type":"NonTerminal","span":{"start_line":10,"start_col":23,"end_line":10,"end_col":28},"nullable":false,"rule_name":"Value"}]},"annotations":[],"span":{"start_line":10,"start_col":1,"end_line":10,"end_col":30},"is_entry":false,"is_lexer":false},"Array":{"name":"Array","expression":{"type":"Sequence","span":{"start_line":12,"start_col":11,"end_line":12,"end_col":42},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":12,"start_col":11,"end_line":12,"end_col":14},"nullable":false,"value":"[","is_regex":false},{"type":"Optional","span":{"start_line":12,"start_col":15,"end_line":12,"end_col":38},"nullable":true,"element":{"type":"Sequence","span":{"start_line":12,"start_col":17,"end_line":12,"end_col":36},"nullable":false,"elements":[{"type":"NonTerminal","span":{"start_line":12,"start_col":17,"end_line":12,"end_col":22},"nullable":false,"rule_name":"Value"},{"type":"Repetition","span":{"start_line":12,"start_col":23,"end_line":12,"end_col":36},"nullable":true,"element":{"type":"Sequence","span":{"start_line":12,"start_col":25,"end_line":12,"end_col":34},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":12,"start_col":25,"end_line":12,"end_col":28},"nullable":false,"value":",","is_regex":false},{"type":"NonTerminal","span":{"start_line":12,"start_col":29,"end_line":12,"end_col":34},"nullable":false,"rule_name":"Value"}]},"min_occurs":0}]}},{"type":"Terminal","span":{"start_line":12,"start_col":39,"end_line":12,"end_col":42},"nullable":false,"value":"]","is_regex":false}]},"annotations":[],"span":{"start_line":12,"start_col":1,"end_line":12,"end_col":44},"is_entry":false,"is_lexer":false},"String":{"name":"String","expression":{"type":"Regex","span":{"start_line":15,"start_col":12,"end_line":15,"end_col":29},"nullable":false,"pattern":"\"([^\"\\\\]|\\\\.)*\""},"annotations":["@lexer"],"span":{"start_line":15,"start_col":1,"end_line":15,"end_col":31},"is_entry":false,"is_lexer":true},"Number":{"name":"Number","expression":{"type":"Regex","span":{"start_line":18,"start_col":12,"end_line":18,"end_col":60},"nullable":false,"pattern":"-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?"},"annotations":["@lexer"],"span":{"start_line":18,"start_col":1,"end_line":18,"end_col":62},"is_entry":false,"is_lexer":true}},"directives":{"title":"JSON Grammar (RFC 8259)"}};
+        const AUDIT = {"is_valid":true,"rules_count":7,"entry_rule":"JSON","diagnostics":[],"scc_clusters":[["Array","Member","Object","Value"]],"strata_layers":{"0":["Number","String"],"1":["Array","Member","Object","Value"],"2":["JSON"]},"dead_rules":[],"dangling_symbols":[]};
+        const RULE_SVGS = {"JSON": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180.0 90.0\" width=\"180.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">JSON</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 130.0 40.0 L 150.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"90.0\" y=\"40.0\">Value</text></g> <circle cx=\"146.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"150.0\" y1=\"32.0\" x2=\"150.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Value": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 228.0 366.0\" width=\"228.0\" height=\"366.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Value</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 50.0 40.0 L 70.0 40.0 M 158.0 40.0 L 178.0 40.0 M 50.0 40.0 C 62.0 40.0, 62.0 86.0, 74.0 86.0 M 154.0 86.0 C 166.0 86.0, 166.0 40.0, 178.0 40.0 M 50.0 40.0 C 60.0 40.0, 60.0 132.0, 70.0 132.0 M 158.0 132.0 C 168.0 132.0, 168.0 40.0, 178.0 40.0 M 50.0 40.0 C 60.0 40.0, 60.0 178.0, 70.0 178.0 M 158.0 178.0 C 168.0 178.0, 168.0 40.0, 178.0 40.0 M 50.0 40.0 C 64.0 40.0, 64.0 224.0, 78.0 224.0 M 150.0 224.0 C 164.0 224.0, 164.0 40.0, 178.0 40.0 M 50.0 40.0 C 62.0 40.0, 62.0 270.0, 74.0 270.0 M 154.0 270.0 C 166.0 270.0, 166.0 40.0, 178.0 40.0 M 50.0 40.0 C 64.0 40.0, 64.0 316.0, 78.0 316.0 M 150.0 316.0 C 164.0 316.0, 164.0 40.0, 178.0 40.0 M 178.0 40.0 L 198.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"70.0\" y=\"24.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"114.0\" y=\"40.0\">Object</text></g> <g class=\"node-nonterminal\"><rect x=\"74.0\" y=\"70.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"114.0\" y=\"86.0\">Array</text></g> <g class=\"node-nonterminal\"><rect x=\"70.0\" y=\"116.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"114.0\" y=\"132.0\">String</text></g> <g class=\"node-nonterminal\"><rect x=\"70.0\" y=\"162.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"114.0\" y=\"178.0\">Number</text></g> <g class=\"node-terminal\"><rect x=\"78.0\" y=\"208.0\" width=\"72.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"224.0\">true</text></g> <g class=\"node-terminal\"><rect x=\"74.0\" y=\"254.0\" width=\"80.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"270.0\">false</text></g> <g class=\"node-terminal\"><rect x=\"78.0\" y=\"300.0\" width=\"72.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"316.0\">null</text></g> <circle cx=\"194.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"198.0\" y1=\"32.0\" x2=\"198.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Object": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 564.0 134.0\" width=\"564.0\" height=\"134.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Object</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 98.0 40.0 L 114.0 36.0 M 222.0 64.0 L 238.0 64.0 M 306.0 64.0 L 322.0 64.0 M 238.0 64.0 L 258.0 64.0 M 410.0 64.0 L 430.0 64.0 M 410.0 64.0 C 422.0 64.0, 422.0 90.0, 410.0 90.0 L 258.0 90.0 C 246.0 90.0, 246.0 64.0, 258.0 64.0 M 114.0 36.0 L 450.0 36.0 M 114.0 36.0 C 124.0 36.0, 124.0 64.0, 134.0 64.0 M 430.0 64.0 C 440.0 64.0, 440.0 36.0, 450.0 36.0 M 450.0 36.0 L 466.0 40.0 M 514.0 40.0 L 534.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"50.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"74.0\" y=\"40.0\">{</text></g> <g class=\"node-nonterminal\"><rect x=\"134.0\" y=\"48.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"178.0\" y=\"64.0\">Member</text></g> <g class=\"node-terminal\"><rect x=\"258.0\" y=\"48.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"282.0\" y=\"64.0\">,</text></g> <g class=\"node-nonterminal\"><rect x=\"322.0\" y=\"48.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"366.0\" y=\"64.0\">Member</text></g> <g class=\"node-terminal\"><rect x=\"466.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"490.0\" y=\"40.0\">}</text></g> <circle cx=\"530.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"534.0\" y1=\"32.0\" x2=\"534.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Member": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 348.0 90.0\" width=\"348.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Member</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 138.0 40.0 L 154.0 40.0 M 202.0 40.0 L 218.0 40.0 M 298.0 40.0 L 318.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"94.0\" y=\"40.0\">String</text></g> <g class=\"node-terminal\"><rect x=\"154.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"178.0\" y=\"40.0\">:</text></g> <g class=\"node-nonterminal\"><rect x=\"218.0\" y=\"24.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"258.0\" y=\"40.0\">Value</text></g> <circle cx=\"314.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"318.0\" y1=\"32.0\" x2=\"318.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Array": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 548.0 134.0\" width=\"548.0\" height=\"134.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Array</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 98.0 40.0 L 114.0 36.0 M 214.0 64.0 L 230.0 64.0 M 298.0 64.0 L 314.0 64.0 M 230.0 64.0 L 250.0 64.0 M 394.0 64.0 L 414.0 64.0 M 394.0 64.0 C 406.0 64.0, 406.0 90.0, 394.0 90.0 L 250.0 90.0 C 238.0 90.0, 238.0 64.0, 250.0 64.0 M 114.0 36.0 L 434.0 36.0 M 114.0 36.0 C 124.0 36.0, 124.0 64.0, 134.0 64.0 M 414.0 64.0 C 424.0 64.0, 424.0 36.0, 434.0 36.0 M 434.0 36.0 L 450.0 40.0 M 498.0 40.0 L 518.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"50.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"74.0\" y=\"40.0\">[</text></g> <g class=\"node-nonterminal\"><rect x=\"134.0\" y=\"48.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"174.0\" y=\"64.0\">Value</text></g> <g class=\"node-terminal\"><rect x=\"250.0\" y=\"48.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"274.0\" y=\"64.0\">,</text></g> <g class=\"node-nonterminal\"><rect x=\"314.0\" y=\"48.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"354.0\" y=\"64.0\">Value</text></g> <g class=\"node-terminal\"><rect x=\"450.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"474.0\" y=\"40.0\">]</text></g> <circle cx=\"514.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"518.0\" y1=\"32.0\" x2=\"518.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "String": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 276.0 90.0\" width=\"276.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">String</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 226.0 40.0 L 246.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"176.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"138.0\" y=\"40.0\">/&quot;([^&quot;\\\\]|\\\\.)*&quot;/</text></g> <circle cx=\"242.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"246.0\" y1=\"32.0\" x2=\"246.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Number": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 524.0 90.0\" width=\"524.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Number</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 474.0 40.0 L 494.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"424.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"262.0\" y=\"40.0\">/-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?/</text></g> <circle cx=\"490.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"494.0\" y1=\"32.0\" x2=\"494.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>"};
+        const MERMAID_DAG_SRC = "graph TD\n    %% Style Definitions\n    classDef default fill:#ffffff,stroke:#333333,stroke-width:1px;\n    classDef entry fill:#d1ecf1,stroke:#0c5460,stroke-width:2px;\n    classDef lexer fill:#e2e3e5,stroke:#383d41,stroke-width:1px;\n    classDef error fill:#ffcccc,stroke:#cc0000,stroke-width:2px;\n    classDef warning fill:#fff3cd,stroke:#856404,stroke-width:1px;\n    classDef scc fill:#e8f4f8,stroke:#17a2b8,stroke-dasharray: 5 5;\n\n    subgraph Cluster_SCC_0[\"\u518d\u5e30\u30af\u30e9\u30b9\u30bf: Group 1 (Rank 1)\"]\n        Array[\"Array (Rank 1)\"]\n        Member[\"Member (Rank 1)\"]\n        Object[\"Object (Rank 1)\"]\n        Value[\"Value (Rank 1)\"]\n    end\n\n    JSON[\"JSON (Rank 2) [Entry]\"]\n    Number[\"Number (Rank 0) [Lexer]\"]\n    String[\"String (Rank 0) [Lexer]\"]\n\n    class JSON entry;\n    class Number lexer;\n    class String lexer;\n\n    Array --> Value\n    JSON --> Value\n    Member --> String\n    Member --> Value\n    Object --> Member\n    Value --> Array\n    Value --> Number\n    Value --> Object\n    Value --> String";
+        const DOT_DAG_SRC = "digraph EBNF_Dependency_DAG {\n    rankdir=LR;\n    node [shape=box, style=\"rounded,filled\", fontname=\"Helvetica,Arial,sans-serif\", fillcolor=\"#ffffff\", color=\"#333333\", fontsize=11];\n    edge [color=\"#555555\", arrowsize=0.8, fontname=\"Helvetica,Arial,sans-serif\", fontsize=9];\n\n    // SCC Cluster 0\n    subgraph cluster_scc_0 {\n        label = \"SCC Recursive Cluster 1 (Rank 1)\";\n        style = \"dashed,filled\";\n        color = \"#17a2b8\";\n        bgcolor = \"#f8fbfd\";\n        \"Array\" [label=\"Array\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n        \"Member\" [label=\"Member\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n        \"Object\" [label=\"Object\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n        \"Value\" [label=\"Value\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    }\n\n    // Standalone Rule Nodes\n    \"JSON\" [label=\"JSON\\n(Entry, Rank 2)\", fillcolor=\"#d1ecf1\", color=\"#0c5460\", penwidth=2];\n    \"Number\" [label=\"Number\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n    \"String\" [label=\"String\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n\n    // Dependency Edges\n    \"Array\" -> \"Value\" [color=\"#cc0000\", penwidth=1.5, label=\"recursive\"];\n    \"JSON\" -> \"Value\";\n    \"Member\" -> \"String\";\n    \"Member\" -> \"Value\" [color=\"#cc0000\", penwidth=1.5, label=\"recursive\"];\n    \"Object\" -> \"Member\" [color=\"#cc0000\", penwidth=1.5, label=\"recursive\"];\n    \"Value\" -> \"Array\" [color=\"#cc0000\", penwidth=1.5, label=\"recursive\"];\n    \"Value\" -> \"Number\";\n    \"Value\" -> \"Object\" [color=\"#cc0000\", penwidth=1.5, label=\"recursive\"];\n    \"Value\" -> \"String\";\n}";
+
+        let currentSelectedRule = "JSON";
+
+        document.addEventListener('DOMContentLoaded', () => {
+            mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+            renderRuleList();
+            selectRule(currentSelectedRule);
+        });
+
+        function renderRuleList(filterText = '') {
+            const listEl = document.getElementById('ruleList');
+            listEl.innerHTML = '';
+
+            const rules = Object.keys(GRAMMAR.rules || {}).sort();
+            const lowerFilter = filterText.toLowerCase();
+
+            rules.forEach(name => {
+                if (filterText && !name.toLowerCase().includes(lowerFilter)) return;
+
+                const rule = GRAMMAR.rules[name];
+                const li = document.createElement('li');
+                li.className = 'rule-item' + (name === currentSelectedRule ? ' active' : '');
+                li.id = 'rule-item-' + name;
+                li.onclick = () => selectRule(name);
+
+                let badgesHtml = '';
+                // Rank
+                for (const [rank, rList] of Object.entries(AUDIT.strata_layers || {})) {
+                    if (rList.includes(name)) {
+                        badgesHtml += `<span class="badge badge-rank">L${rank}</span>`;
+                        break;
+                    }
+                }
+                if (rule.is_entry || name === AUDIT.entry_rule) badgesHtml += '<span class="badge badge-entry">Entry</span>';
+                if (rule.is_lexer) badgesHtml += '<span class="badge badge-lexer">Lexer</span>';
+                if ((AUDIT.dead_rules || []).includes(name)) badgesHtml += '<span class="badge badge-warning">Dead</span>';
+                if ((AUDIT.diagnostics || []).some(d => d.rule_name === name && d.severity === 'error')) badgesHtml += '<span class="badge badge-error">Err</span>';
+
+                li.innerHTML = `
+                    <span class="rule-item-name">${name}</span>
+                    <div class="rule-item-badges">${badgesHtml}</div>
+                `;
+                listEl.appendChild(li);
+            });
+        }
+
+        document.getElementById('ruleSearch').addEventListener('input', (e) => {
+            renderRuleList(e.target.value);
+        });
+
+        function selectRule(name) {
+            currentSelectedRule = name;
+            document.querySelectorAll('.rule-item').forEach(el => el.classList.remove('active'));
+            const activeEl = document.getElementById('rule-item-' + name);
+            if (activeEl) activeEl.classList.add('active');
+
+            document.getElementById('currentRuleTitle').textContent = 'Rule: ' + name;
+            const container = document.getElementById('railroadContainer');
+            if (RULE_SVGS[name]) {
+                container.innerHTML = RULE_SVGS[name];
+            } else {
+                container.innerHTML = '<div style="color: #94a3b8;">No Railroad diagram available for this rule.</div>';
+            }
+
+            const ruleObj = GRAMMAR.rules ? GRAMMAR.rules[name] : null;
+            document.getElementById('astJsonContainer').textContent = ruleObj ? JSON.stringify(ruleObj, null, 2) : 'Not found';
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+            const activeBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(tabId));
+            if (activeBtn) activeBtn.classList.add('active');
+
+            const content = document.getElementById('tab-' + tabId);
+            if (content) content.classList.add('active');
+        }
+
+        function showAllRailroads() {
+            const container = document.getElementById('railroadContainer');
+            let fullHtml = '<div style="display: flex; flex-direction: column; gap: 32px; width: 100%;">';
+            for (const [name, svg] of Object.entries(RULE_SVGS)) {
+                fullHtml += `<div><div style="font-weight:700; font-family:monospace; margin-bottom:8px; color:#38bdf8;">${name}</div>${svg}</div>`;
+            }
+            fullHtml += '</div>';
+            container.innerHTML = fullHtml;
+            document.getElementById('currentRuleTitle').textContent = 'All Rules in Grammar (' + Object.keys(RULE_SVGS).length + ')';
+        }
+
+        function exportCurrentSvg() {
+            const svgEl = document.querySelector('#railroadContainer svg');
+            if (!svgEl) return;
+            const svgData = new XMLSerializer().serializeToString(svgEl);
+            const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = currentSelectedRule + '_railroad.svg';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function copyMermaidDag() {
+            navigator.clipboard.writeText(MERMAID_DAG_SRC).then(() => alert('Copied Mermaid DAG source to clipboard!'));
+        }
+
+        function copyDotDag() {
+            navigator.clipboard.writeText(DOT_DAG_SRC).then(() => alert('Copied Graphviz DOT source to clipboard!'));
+        }
+
+        function copySource() {
+            const src = document.getElementById('sourceCodeBlock').textContent;
+            navigator.clipboard.writeText(src).then(() => alert('Copied EBNF source to clipboard!'));
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lyrics DSL Grammar - TANUKI Chronicle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-color: #334155;
+            --accent-blue: #38bdf8;
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --accent-purple: #a855f7;
+            --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+            --font-mono: 'Fira Code', ui-monospace, monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Header Bar */
+        header {
+            background-color: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            font-size: 24px;
+        }
+
+        .brand-title {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+        }
+
+        .brand-subtitle {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .stats-bar {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .stat-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            background-color: var(--bg-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .status-pill {
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .status-valid {
+            background-color: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+        .status-error {
+            background-color: rgba(244, 63, 94, 0.2);
+            color: #fb7185;
+            border: 1px solid rgba(244, 63, 94, 0.4);
+        }
+        .status-warning {
+            background-color: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+        }
+
+        /* App Layout */
+        .main-layout {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 300px;
+            background-color: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .search-box {
+            padding: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .search-input {
+            width: 100%;
+            background-color: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-family: var(--font-sans);
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .search-input:focus {
+            border-color: var(--accent-blue);
+        }
+
+        .rule-list {
+            flex: 1;
+            overflow-y: auto;
+            list-style: none;
+            padding: 8px;
+        }
+
+        .rule-item {
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            transition: background-color 0.15s, border-color 0.15s;
+            border: 1px solid transparent;
+        }
+
+        .rule-item:hover {
+            background-color: var(--bg-tertiary);
+        }
+
+        .rule-item.active {
+            background-color: #1e3a8a;
+            border-color: var(--accent-blue);
+        }
+
+        .rule-item-name {
+            font-size: 13px;
+            font-weight: 600;
+            font-family: var(--font-mono);
+            color: var(--text-primary);
+        }
+
+        .rule-item-badges {
+            display: flex;
+            gap: 4px;
+        }
+
+        .badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+        .badge-rank { background-color: var(--bg-tertiary); color: var(--text-secondary); }
+        .badge-entry { background-color: #0369a1; color: #bae6fd; }
+        .badge-lexer { background-color: #475569; color: #e2e8f0; }
+        .badge-error { background-color: #9f1239; color: #fecdd3; }
+        .badge-warning { background-color: #92400e; color: #fde68a; }
+        .badge-scc { background-color: #0e7490; color: #cffafe; }
+
+        /* Content Area */
+        .content-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-primary);
+            overflow: hidden;
+        }
+
+        /* Navigation Tabs */
+        .tabs-bar {
+            display: flex;
+            align-items: center;
+            background-color: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 0 16px;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 12px 16px;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: color 0.15s, border-color 0.15s;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-primary);
+        }
+
+        .tab-btn.active {
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
+        }
+
+        .tab-content {
+            flex: 1;
+            display: none;
+            overflow: auto;
+            padding: 24px;
+        }
+
+        .tab-content.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Railroad Diagram Pane */
+        .railroad-pane {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 16px;
+            min-height: 100%;
+        }
+
+        .railroad-toolbar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: var(--bg-secondary);
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .railroad-viewer-card {
+            width: 100%;
+            background-color: #1e293b;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .railroad-viewer-card svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Diagnostics & Audit Pane */
+        .audit-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-primary);
+        }
+
+        .diag-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .diag-table th, .diag-table td {
+            padding: 10px 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .diag-table th {
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.05em;
+        }
+
+        .code-block {
+            background-color: #090d16;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.6;
+            color: #e2e8f0;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+
+        .btn {
+            background-color: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: background-color 0.15s;
+        }
+        .btn:hover {
+            background-color: #475569;
+        }
+        .btn-primary {
+            background-color: #0284c7;
+            border-color: #0284c7;
+        }
+        .btn-primary:hover {
+            background-color: #0369a1;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <span class="brand-icon">🌲</span>
+            <div>
+                <div class="brand-title">Lyrics DSL Grammar</div>
+                <div class="brand-subtitle">TANUKI Chronicle EBNF Visualizer & Audit Engine</div>
+            </div>
+        </div>
+        <div class="stats-bar">
+            <div class="stat-badge">
+                <span>Rules:</span> <strong>16</strong>
+            </div>
+            <div class="stat-badge">
+                <span>Entry:</span> <strong>Song</strong>
+            </div>
+            <div class="stat-badge">
+                <span>Max Depth:</span> <strong>Level 4</strong>
+            </div>
+            <div class="status-pill status-valid">
+                VALID
+            </div>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="search-box">
+                <input type="text" id="ruleSearch" class="search-input" placeholder="Search rules (e.g. Expr, Statement)...">
+            </div>
+            <ul id="ruleList" class="rule-list">
+                <!-- Generated by JS -->
+            </ul>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="content-area">
+            <nav class="tabs-bar">
+                <button class="tab-btn active" onclick="switchTab('railroad')">🛤️ Railroad Diagram</button>
+                <button class="tab-btn" onclick="switchTab('dag')">🕸️ Dependency DAG</button>
+                <button class="tab-btn" onclick="switchTab('ast')">🌳 Expression AST</button>
+                <button class="tab-btn" onclick="switchTab('audit')">🛡️ Static Audit Report (0)</button>
+                <button class="tab-btn" onclick="switchTab('source')">📝 Source EBNF</button>
+            </nav>
+
+            <!-- Tab 1: Railroad Diagram -->
+            <section id="tab-railroad" class="tab-content active">
+                <div class="railroad-pane">
+                    <div class="railroad-toolbar">
+                        <div style="font-weight: 700; font-family: var(--font-mono);" id="currentRuleTitle">Loading rule...</div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn" onclick="exportCurrentSvg()">⬇️ Export SVG</button>
+                            <button class="btn" onclick="showAllRailroads()">📑 Render All Rules</button>
+                        </div>
+                    </div>
+                    <div id="railroadContainer" class="railroad-viewer-card">
+                        <!-- SVG injected here -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 2: Rule Dependency DAG -->
+            <section id="tab-dag" class="tab-content">
+                <div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-weight: 700;">Grammar Rule Dependency DAG (Hierarchical & Recurrence Flow)</div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn" onclick="copyMermaidDag()">📋 Copy Mermaid</button>
+                        <button class="btn" onclick="copyDotDag()">📋 Copy Graphviz DOT</button>
+                    </div>
+                </div>
+                <div class="card" style="flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto;">
+                    <div class="mermaid" id="mermaidDagContainer">
+graph TD
+    %% Style Definitions
+    classDef default fill:#ffffff,stroke:#333333,stroke-width:1px;
+    classDef entry fill:#d1ecf1,stroke:#0c5460,stroke-width:2px;
+    classDef lexer fill:#e2e3e5,stroke:#383d41,stroke-width:1px;
+    classDef error fill:#ffcccc,stroke:#cc0000,stroke-width:2px;
+    classDef warning fill:#fff3cd,stroke:#856404,stroke-width:1px;
+    classDef scc fill:#e8f4f8,stroke:#17a2b8,stroke-dasharray: 5 5;
+
+    Artist["Artist (Rank 1)"]
+    BPM["BPM (Rank 1) [Lexer]"]
+    Chord["Chord (Rank 0) [Lexer]"]
+    ChordLyricPair["ChordLyricPair (Rank 1)"]
+    ChordOnly["ChordOnly (Rank 1)"]
+    Header["Header (Rank 2)"]
+    Integer["Integer (Rank 0) [Lexer]"]
+    Line["Line (Rank 2)"]
+    LyricOnly["LyricOnly (Rank 1)"]
+    Newline["Newline (Rank 0) [Lexer]"]
+    Section["Section (Rank 3)"]
+    SectionName["SectionName (Rank 0)"]
+    Song["Song (Rank 4) [Entry]"]
+    StringLiteral["StringLiteral (Rank 0) [Lexer]"]
+    Title["Title (Rank 1)"]
+    Word["Word (Rank 0) [Lexer]"]
+
+    class BPM lexer;
+    class Chord lexer;
+    class Integer lexer;
+    class Newline lexer;
+    class Song entry;
+    class StringLiteral lexer;
+    class Word lexer;
+
+    Artist --> StringLiteral
+    BPM --> Integer
+    ChordLyricPair --> Chord
+    ChordLyricPair --> Word
+    ChordOnly --> Chord
+    Header --> Artist
+    Header --> BPM
+    Header --> Title
+    Line --> ChordLyricPair
+    Line --> ChordOnly
+    Line --> LyricOnly
+    Line --> Newline
+    LyricOnly --> Word
+    Section --> Line
+    Section --> SectionName
+    Song --> Header
+    Song --> Section
+    Title --> StringLiteral
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 3: Expression AST -->
+            <section id="tab-ast" class="tab-content">
+                <div style="margin-bottom: 12px; font-weight: 700;">Expression Operator AST Tree for Selected Rule</div>
+                <div class="card" style="flex: 1; overflow: auto;">
+                    <pre class="code-block" id="astJsonContainer"></pre>
+                </div>
+            </section>
+
+            <!-- Tab 4: Static Audit Report -->
+            <section id="tab-audit" class="tab-content">
+                <div class="audit-grid">
+                    <div class="card">
+                        <div class="card-title">🔍 Left Recursion & Cycles</div>
+                        <div style="font-size: 24px; font-weight: 700; color: #34d399;">
+                            0 Cycles (Safe)
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">⚠️ Dead Rules (Unreachable)</div>
+                        <div style="font-size: 24px; font-weight: 700; color: #34d399;">
+                            0 Rules
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">❌ Dangling Symbols (Undefined)</div>
+                        <div style="font-size: 24px; font-weight: 700; color: #34d399;">
+                            0 Symbols
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">🔄 Mutual Recursion (SCC Clusters)</div>
+                        <div style="font-size: 24px; font-weight: 700; color: var(--accent-cyan);">
+                            0 Clusters
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-bottom: 24px;">
+                    <div class="card-title">📋 Static Diagnostics (0)</div>
+                    <table class="diag-table">
+                        <thead>
+                            <tr>
+                                <th>Severity</th>
+                                <th>Code</th>
+                                <th>Rule</th>
+                                <th>Message</th>
+                                <th>Suggested Fix</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="5" style="text-align:center; color:#34d399; padding:20px;">✨ No diagnostics issues found! The grammar passed all static audit passes.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">🏗️ Stratification Layers (Bottom-Up Hierarchy)</div>
+                    <table class="diag-table">
+                        <thead>
+                            <tr>
+                                <th>Stratum Layer</th>
+                                <th>Level Type</th>
+                                <th>Rules in Layer</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><strong>Layer 0</strong></td><td>Lexer / Terminal</td><td><code>Chord, Integer, Newline, SectionName, StringLiteral, Word</code></td></tr><tr><td><strong>Layer 1</strong></td><td>Compound / Expression</td><td><code>Artist, BPM, ChordLyricPair, ChordOnly, LyricOnly, Title</code></td></tr><tr><td><strong>Layer 2</strong></td><td>Compound / Expression</td><td><code>Header, Line</code></td></tr><tr><td><strong>Layer 3</strong></td><td>Compound / Expression</td><td><code>Section</code></td></tr><tr><td><strong>Layer 4</strong></td><td>Top-Level / Entry</td><td><code>Song</code></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tab 5: Source EBNF -->
+            <section id="tab-source" class="tab-content">
+                <div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-weight: 700;">Grammar Source Definition</div>
+                    <button class="btn" onclick="copySource()">📋 Copy EBNF</button>
+                </div>
+                <pre class="code-block" id="sourceCodeBlock">(* Lyrics / Chord Score DSL Grammar *)
+@title(&quot;Lyrics DSL Grammar&quot;);
+@entry
+
+Song ::= Header { Section } ;
+Header ::= Title [ Artist ] [ BPM ] ;
+Title ::= &quot;@title&quot; &quot;:&quot; StringLiteral &quot;;&quot; ;
+Artist ::= &quot;@artist&quot; &quot;:&quot; StringLiteral &quot;;&quot; ;
+BPM ::= &quot;@bpm&quot; &quot;:&quot; Integer &quot;;&quot; ;
+
+Section ::= &quot;[&quot; SectionName &quot;]&quot; { Line } ;
+SectionName ::= &quot;Intro&quot; | &quot;Verse&quot; | &quot;Chorus&quot; | &quot;Bridge&quot; | &quot;Outro&quot; ;
+
+Line ::= { ChordLyricPair | ChordOnly | LyricOnly } Newline ;
+ChordLyricPair ::= Chord Word ;
+ChordOnly ::= Chord ;
+LyricOnly ::= Word ;
+
+@lexer
+Chord ::= /\[[A-G][b#]?(m|maj|min|dim|aug|sus[24])?[0-9]*\]/ ;
+
+@lexer
+Word ::= /[^\s\[\]]+/ ;
+
+@lexer
+StringLiteral ::= /&quot;[^&quot;]*&quot;/ ;
+
+@lexer
+Integer ::= /[0-9]+/ ;
+
+@lexer
+Newline ::= /\r?\n/ ;
+</pre>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const GRAMMAR = {"title":"Lyrics DSL Grammar","rules":{"Song":{"name":"Song","expression":{"type":"Sequence","span":{"start_line":5,"start_col":10,"end_line":5,"end_col":28},"nullable":false,"elements":[{"type":"NonTerminal","span":{"start_line":5,"start_col":10,"end_line":5,"end_col":16},"nullable":false,"rule_name":"Header"},{"type":"Repetition","span":{"start_line":5,"start_col":17,"end_line":5,"end_col":28},"nullable":true,"element":{"type":"NonTerminal","span":{"start_line":5,"start_col":19,"end_line":5,"end_col":26},"nullable":false,"rule_name":"Section"},"min_occurs":0}]},"annotations":["@entry"],"span":{"start_line":5,"start_col":1,"end_line":5,"end_col":30},"is_entry":true,"is_lexer":false},"Header":{"name":"Header","expression":{"type":"Sequence","span":{"start_line":6,"start_col":12,"end_line":6,"end_col":36},"nullable":false,"elements":[{"type":"NonTerminal","span":{"start_line":6,"start_col":12,"end_line":6,"end_col":17},"nullable":false,"rule_name":"Title"},{"type":"Optional","span":{"start_line":6,"start_col":18,"end_line":6,"end_col":28},"nullable":true,"element":{"type":"NonTerminal","span":{"start_line":6,"start_col":20,"end_line":6,"end_col":26},"nullable":false,"rule_name":"Artist"}},{"type":"Optional","span":{"start_line":6,"start_col":29,"end_line":6,"end_col":36},"nullable":true,"element":{"type":"NonTerminal","span":{"start_line":6,"start_col":31,"end_line":6,"end_col":34},"nullable":false,"rule_name":"BPM"}}]},"annotations":[],"span":{"start_line":6,"start_col":1,"end_line":6,"end_col":38},"is_entry":false,"is_lexer":false},"Title":{"name":"Title","expression":{"type":"Sequence","span":{"start_line":7,"start_col":11,"end_line":7,"end_col":41},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":7,"start_col":11,"end_line":7,"end_col":19},"nullable":false,"value":"@title","is_regex":false},{"type":"Terminal","span":{"start_line":7,"start_col":20,"end_line":7,"end_col":23},"nullable":false,"value":":","is_regex":false},{"type":"NonTerminal","span":{"start_line":7,"start_col":24,"end_line":7,"end_col":37},"nullable":false,"rule_name":"StringLiteral"},{"type":"Terminal","span":{"start_line":7,"start_col":38,"end_line":7,"end_col":41},"nullable":false,"value":";","is_regex":false}]},"annotations":[],"span":{"start_line":7,"start_col":1,"end_line":7,"end_col":43},"is_entry":false,"is_lexer":false},"Artist":{"name":"Artist","expression":{"type":"Sequence","span":{"start_line":8,"start_col":12,"end_line":8,"end_col":43},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":8,"start_col":12,"end_line":8,"end_col":21},"nullable":false,"value":"@artist","is_regex":false},{"type":"Terminal","span":{"start_line":8,"start_col":22,"end_line":8,"end_col":25},"nullable":false,"value":":","is_regex":false},{"type":"NonTerminal","span":{"start_line":8,"start_col":26,"end_line":8,"end_col":39},"nullable":false,"rule_name":"StringLiteral"},{"type":"Terminal","span":{"start_line":8,"start_col":40,"end_line":8,"end_col":43},"nullable":false,"value":";","is_regex":false}]},"annotations":[],"span":{"start_line":8,"start_col":1,"end_line":8,"end_col":45},"is_entry":false,"is_lexer":false},"BPM":{"name":"BPM","expression":{"type":"Sequence","span":{"start_line":9,"start_col":9,"end_line":9,"end_col":31},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":9,"start_col":9,"end_line":9,"end_col":15},"nullable":false,"value":"@bpm","is_regex":false},{"type":"Terminal","span":{"start_line":9,"start_col":16,"end_line":9,"end_col":19},"nullable":false,"value":":","is_regex":false},{"type":"NonTerminal","span":{"start_line":9,"start_col":20,"end_line":9,"end_col":27},"nullable":false,"rule_name":"Integer"},{"type":"Terminal","span":{"start_line":9,"start_col":28,"end_line":9,"end_col":31},"nullable":false,"value":";","is_regex":false}]},"annotations":[],"span":{"start_line":9,"start_col":1,"end_line":9,"end_col":33},"is_entry":false,"is_lexer":true},"Section":{"name":"Section","expression":{"type":"Sequence","span":{"start_line":11,"start_col":13,"end_line":11,"end_col":41},"nullable":false,"elements":[{"type":"Terminal","span":{"start_line":11,"start_col":13,"end_line":11,"end_col":16},"nullable":false,"value":"[","is_regex":false},{"type":"NonTerminal","span":{"start_line":11,"start_col":17,"end_line":11,"end_col":28},"nullable":false,"rule_name":"SectionName"},{"type":"Terminal","span":{"start_line":11,"start_col":29,"end_line":11,"end_col":32},"nullable":false,"value":"]","is_regex":false},{"type":"Repetition","span":{"start_line":11,"start_col":33,"end_line":11,"end_col":41},"nullable":true,"element":{"type":"NonTerminal","span":{"start_line":11,"start_col":35,"end_line":11,"end_col":39},"nullable":false,"rule_name":"Line"},"min_occurs":0}]},"annotations":[],"span":{"start_line":11,"start_col":1,"end_line":11,"end_col":43},"is_entry":false,"is_lexer":false},"SectionName":{"name":"SectionName","expression":{"type":"Choice","span":{"start_line":12,"start_col":17,"end_line":12,"end_col":66},"nullable":false,"alternatives":[{"type":"Terminal","span":{"start_line":12,"start_col":17,"end_line":12,"end_col":24},"nullable":false,"value":"Intro","is_regex":false},{"type":"Terminal","span":{"start_line":12,"start_col":27,"end_line":12,"end_col":34},"nullable":false,"value":"Verse","is_regex":false},{"type":"Terminal","span":{"start_line":12,"start_col":37,"end_line":12,"end_col":45},"nullable":false,"value":"Chorus","is_regex":false},{"type":"Terminal","span":{"start_line":12,"start_col":48,"end_line":12,"end_col":56},"nullable":false,"value":"Bridge","is_regex":false},{"type":"Terminal","span":{"start_line":12,"start_col":59,"end_line":12,"end_col":66},"nullable":false,"value":"Outro","is_regex":false}]},"annotations":[],"span":{"start_line":12,"start_col":1,"end_line":12,"end_col":68},"is_entry":false,"is_lexer":false},"Line":{"name":"Line","expression":{"type":"Sequence","span":{"start_line":14,"start_col":10,"end_line":14,"end_col":60},"nullable":false,"elements":[{"type":"Repetition","span":{"start_line":14,"start_col":10,"end_line":14,"end_col":52},"nullable":true,"element":{"type":"Choice","span":{"start_line":14,"start_col":12,"end_line":14,"end_col":50},"nullable":false,"alternatives":[{"type":"NonTerminal","span":{"start_line":14,"start_col":12,"end_line":14,"end_col":26},"nullable":false,"rule_name":"ChordLyricPair"},{"type":"NonTerminal","span":{"start_line":14,"start_col":29,"end_line":14,"end_col":38},"nullable":false,"rule_name":"ChordOnly"},{"type":"NonTerminal","span":{"start_line":14,"start_col":41,"end_line":14,"end_col":50},"nullable":false,"rule_name":"LyricOnly"}]},"min_occurs":0},{"type":"NonTerminal","span":{"start_line":14,"start_col":53,"end_line":14,"end_col":60},"nullable":false,"rule_name":"Newline"}]},"annotations":[],"span":{"start_line":14,"start_col":1,"end_line":14,"end_col":62},"is_entry":false,"is_lexer":false},"ChordLyricPair":{"name":"ChordLyricPair","expression":{"type":"Sequence","span":{"start_line":15,"start_col":20,"end_line":15,"end_col":30},"nullable":false,"elements":[{"type":"NonTerminal","span":{"start_line":15,"start_col":20,"end_line":15,"end_col":25},"nullable":false,"rule_name":"Chord"},{"type":"NonTerminal","span":{"start_line":15,"start_col":26,"end_line":15,"end_col":30},"nullable":false,"rule_name":"Word"}]},"annotations":[],"span":{"start_line":15,"start_col":1,"end_line":15,"end_col":32},"is_entry":false,"is_lexer":false},"ChordOnly":{"name":"ChordOnly","expression":{"type":"NonTerminal","span":{"start_line":16,"start_col":15,"end_line":16,"end_col":20},"nullable":false,"rule_name":"Chord"},"annotations":[],"span":{"start_line":16,"start_col":1,"end_line":16,"end_col":22},"is_entry":false,"is_lexer":false},"LyricOnly":{"name":"LyricOnly","expression":{"type":"NonTerminal","span":{"start_line":17,"start_col":15,"end_line":17,"end_col":19},"nullable":false,"rule_name":"Word"},"annotations":[],"span":{"start_line":17,"start_col":1,"end_line":17,"end_col":21},"is_entry":false,"is_lexer":false},"Chord":{"name":"Chord","expression":{"type":"Regex","span":{"start_line":20,"start_col":11,"end_line":20,"end_col":61},"nullable":false,"pattern":"\\[[A-G][b#]?(m|maj|min|dim|aug|sus[24])?[0-9]*\\]"},"annotations":["@lexer"],"span":{"start_line":20,"start_col":1,"end_line":20,"end_col":63},"is_entry":false,"is_lexer":true},"Word":{"name":"Word","expression":{"type":"Regex","span":{"start_line":23,"start_col":10,"end_line":23,"end_col":22},"nullable":false,"pattern":"[^\\s\\[\\]]+"},"annotations":["@lexer"],"span":{"start_line":23,"start_col":1,"end_line":23,"end_col":24},"is_entry":false,"is_lexer":true},"StringLiteral":{"name":"StringLiteral","expression":{"type":"Regex","span":{"start_line":26,"start_col":19,"end_line":26,"end_col":28},"nullable":false,"pattern":"\"[^\"]*\""},"annotations":["@lexer"],"span":{"start_line":26,"start_col":1,"end_line":26,"end_col":30},"is_entry":false,"is_lexer":true},"Integer":{"name":"Integer","expression":{"type":"Regex","span":{"start_line":29,"start_col":13,"end_line":29,"end_col":21},"nullable":false,"pattern":"[0-9]+"},"annotations":["@lexer"],"span":{"start_line":29,"start_col":1,"end_line":29,"end_col":23},"is_entry":false,"is_lexer":true},"Newline":{"name":"Newline","expression":{"type":"Regex","span":{"start_line":32,"start_col":13,"end_line":32,"end_col":20},"nullable":false,"pattern":"\\r?\\n"},"annotations":["@lexer"],"span":{"start_line":32,"start_col":1,"end_line":32,"end_col":22},"is_entry":false,"is_lexer":true}},"directives":{"title":"Lyrics DSL Grammar"}};
+        const AUDIT = {"is_valid":true,"rules_count":16,"entry_rule":"Song","diagnostics":[],"scc_clusters":[],"strata_layers":{"0":["Chord","Integer","Newline","SectionName","StringLiteral","Word"],"1":["Artist","BPM","ChordLyricPair","ChordOnly","LyricOnly","Title"],"2":["Header","Line"],"3":["Section"],"4":["Song"]},"dead_rules":[],"dangling_symbols":[]};
+        const RULE_SVGS = {"Song": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 340.0 110.0\" width=\"340.0\" height=\"110.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Song</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 138.0 40.0 L 154.0 40.0 M 154.0 40.0 L 174.0 40.0 M 270.0 40.0 L 290.0 40.0 M 270.0 40.0 C 282.0 40.0, 282.0 66.0, 270.0 66.0 L 174.0 66.0 C 162.0 66.0, 162.0 40.0, 174.0 40.0 M 290.0 40.0 L 310.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"94.0\" y=\"40.0\">Header</text></g> <g class=\"node-nonterminal\"><rect x=\"174.0\" y=\"24.0\" width=\"96.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"222.0\" y=\"40.0\">Section</text></g> <circle cx=\"306.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"310.0\" y1=\"32.0\" x2=\"310.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Header": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 444.0 114.0\" width=\"444.0\" height=\"114.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Header</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 130.0 40.0 L 146.0 36.0 M 146.0 36.0 L 274.0 36.0 M 146.0 36.0 C 156.0 36.0, 156.0 64.0, 166.0 64.0 M 254.0 64.0 C 264.0 64.0, 264.0 36.0, 274.0 36.0 M 274.0 36.0 L 290.0 36.0 M 290.0 36.0 L 394.0 36.0 M 290.0 36.0 C 300.0 36.0, 300.0 64.0, 310.0 64.0 M 374.0 64.0 C 384.0 64.0, 384.0 36.0, 394.0 36.0 M 394.0 36.0 L 414.0 36.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"90.0\" y=\"40.0\">Title</text></g> <g class=\"node-nonterminal\"><rect x=\"166.0\" y=\"48.0\" width=\"88.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"210.0\" y=\"64.0\">Artist</text></g> <g class=\"node-nonterminal\"><rect x=\"310.0\" y=\"48.0\" width=\"64.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"342.0\" y=\"64.0\">BPM</text></g> <circle cx=\"410.0\" cy=\"36.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"414.0\" y1=\"28.0\" x2=\"414.0\" y2=\"44.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Title": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 476.0 90.0\" width=\"476.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Title</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 138.0 40.0 L 154.0 40.0 M 202.0 40.0 L 218.0 40.0 M 362.0 40.0 L 378.0 40.0 M 426.0 40.0 L 446.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"50.0\" y=\"24.0\" width=\"88.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"94.0\" y=\"40.0\">@title</text></g> <g class=\"node-terminal\"><rect x=\"154.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"178.0\" y=\"40.0\">:</text></g> <g class=\"node-nonterminal\"><rect x=\"218.0\" y=\"24.0\" width=\"144.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"290.0\" y=\"40.0\">StringLiteral</text></g> <g class=\"node-terminal\"><rect x=\"378.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"402.0\" y=\"40.0\">;</text></g> <circle cx=\"442.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"446.0\" y1=\"32.0\" x2=\"446.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Artist": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 484.0 90.0\" width=\"484.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Artist</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 146.0 40.0 L 162.0 40.0 M 210.0 40.0 L 226.0 40.0 M 370.0 40.0 L 386.0 40.0 M 434.0 40.0 L 454.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"50.0\" y=\"24.0\" width=\"96.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"98.0\" y=\"40.0\">@artist</text></g> <g class=\"node-terminal\"><rect x=\"162.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"186.0\" y=\"40.0\">:</text></g> <g class=\"node-nonterminal\"><rect x=\"226.0\" y=\"24.0\" width=\"144.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"298.0\" y=\"40.0\">StringLiteral</text></g> <g class=\"node-terminal\"><rect x=\"386.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"410.0\" y=\"40.0\">;</text></g> <circle cx=\"450.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"454.0\" y1=\"32.0\" x2=\"454.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "BPM": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 412.0 90.0\" width=\"412.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">BPM</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 122.0 40.0 L 138.0 40.0 M 186.0 40.0 L 202.0 40.0 M 298.0 40.0 L 314.0 40.0 M 362.0 40.0 L 382.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"50.0\" y=\"24.0\" width=\"72.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"86.0\" y=\"40.0\">@bpm</text></g> <g class=\"node-terminal\"><rect x=\"138.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"162.0\" y=\"40.0\">:</text></g> <g class=\"node-nonterminal\"><rect x=\"202.0\" y=\"24.0\" width=\"96.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"250.0\" y=\"40.0\">Integer</text></g> <g class=\"node-terminal\"><rect x=\"314.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"338.0\" y=\"40.0\">;</text></g> <circle cx=\"378.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"382.0\" y1=\"32.0\" x2=\"382.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Section": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 484.0 110.0\" width=\"484.0\" height=\"110.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Section</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 98.0 40.0 L 114.0 40.0 M 242.0 40.0 L 258.0 40.0 M 306.0 40.0 L 322.0 40.0 M 322.0 40.0 L 342.0 40.0 M 414.0 40.0 L 434.0 40.0 M 414.0 40.0 C 426.0 40.0, 426.0 66.0, 414.0 66.0 L 342.0 66.0 C 330.0 66.0, 330.0 40.0, 342.0 40.0 M 434.0 40.0 L 454.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"50.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"74.0\" y=\"40.0\">[</text></g> <g class=\"node-nonterminal\"><rect x=\"114.0\" y=\"24.0\" width=\"128.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"178.0\" y=\"40.0\">SectionName</text></g> <g class=\"node-terminal\"><rect x=\"258.0\" y=\"24.0\" width=\"48.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"282.0\" y=\"40.0\">]</text></g> <g class=\"node-nonterminal\"><rect x=\"342.0\" y=\"24.0\" width=\"72.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"378.0\" y=\"40.0\">Line</text></g> <circle cx=\"450.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"454.0\" y1=\"32.0\" x2=\"454.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "SectionName": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 228.0 274.0\" width=\"228.0\" height=\"274.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">SectionName</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 50.0 40.0 L 74.0 40.0 M 154.0 40.0 L 178.0 40.0 M 50.0 40.0 C 62.0 40.0, 62.0 86.0, 74.0 86.0 M 154.0 86.0 C 166.0 86.0, 166.0 40.0, 178.0 40.0 M 50.0 40.0 C 60.0 40.0, 60.0 132.0, 70.0 132.0 M 158.0 132.0 C 168.0 132.0, 168.0 40.0, 178.0 40.0 M 50.0 40.0 C 60.0 40.0, 60.0 178.0, 70.0 178.0 M 158.0 178.0 C 168.0 178.0, 168.0 40.0, 178.0 40.0 M 50.0 40.0 C 62.0 40.0, 62.0 224.0, 74.0 224.0 M 154.0 224.0 C 166.0 224.0, 166.0 40.0, 178.0 40.0 M 178.0 40.0 L 198.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-terminal\"><rect x=\"74.0\" y=\"24.0\" width=\"80.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"40.0\">Intro</text></g> <g class=\"node-terminal\"><rect x=\"74.0\" y=\"70.0\" width=\"80.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"86.0\">Verse</text></g> <g class=\"node-terminal\"><rect x=\"70.0\" y=\"116.0\" width=\"88.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"132.0\">Chorus</text></g> <g class=\"node-terminal\"><rect x=\"70.0\" y=\"162.0\" width=\"88.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"178.0\">Bridge</text></g> <g class=\"node-terminal\"><rect x=\"74.0\" y=\"208.0\" width=\"80.0\" height=\"32.0\" rx=\"14\" ry=\"14\" /><text x=\"114.0\" y=\"224.0\">Outro</text></g> <circle cx=\"194.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"198.0\" y1=\"32.0\" x2=\"198.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Line": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 444.0 202.0\" width=\"444.0\" height=\"202.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Line</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 70.0 40.0 L 90.0 40.0 M 242.0 40.0 L 262.0 40.0 M 70.0 40.0 C 90.0 40.0, 90.0 86.0, 110.0 86.0 M 222.0 86.0 C 242.0 86.0, 242.0 40.0, 262.0 40.0 M 70.0 40.0 C 90.0 40.0, 90.0 132.0, 110.0 132.0 M 222.0 132.0 C 242.0 132.0, 242.0 40.0, 262.0 40.0 M 50.0 40.0 L 70.0 40.0 M 262.0 40.0 L 282.0 40.0 M 262.0 40.0 C 274.0 40.0, 274.0 158.0, 262.0 158.0 L 70.0 158.0 C 58.0 158.0, 58.0 40.0, 70.0 40.0 M 282.0 40.0 L 298.0 40.0 M 394.0 40.0 L 414.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"90.0\" y=\"24.0\" width=\"152.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"166.0\" y=\"40.0\">ChordLyricPair</text></g> <g class=\"node-nonterminal\"><rect x=\"110.0\" y=\"70.0\" width=\"112.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"166.0\" y=\"86.0\">ChordOnly</text></g> <g class=\"node-nonterminal\"><rect x=\"110.0\" y=\"116.0\" width=\"112.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"166.0\" y=\"132.0\">LyricOnly</text></g> <g class=\"node-nonterminal\"><rect x=\"298.0\" y=\"24.0\" width=\"96.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"346.0\" y=\"40.0\">Newline</text></g> <circle cx=\"410.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"414.0\" y1=\"32.0\" x2=\"414.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "ChordLyricPair": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 268.0 90.0\" width=\"268.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">ChordLyricPair</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 130.0 40.0 L 146.0 40.0 M 218.0 40.0 L 238.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"90.0\" y=\"40.0\">Chord</text></g> <g class=\"node-nonterminal\"><rect x=\"146.0\" y=\"24.0\" width=\"72.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"182.0\" y=\"40.0\">Word</text></g> <circle cx=\"234.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"238.0\" y1=\"32.0\" x2=\"238.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "ChordOnly": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180.0 90.0\" width=\"180.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">ChordOnly</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 130.0 40.0 L 150.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"80.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"90.0\" y=\"40.0\">Chord</text></g> <circle cx=\"146.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"150.0\" y1=\"32.0\" x2=\"150.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "LyricOnly": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 172.0 90.0\" width=\"172.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">LyricOnly</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 122.0 40.0 L 142.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-nonterminal\"><rect x=\"50.0\" y=\"24.0\" width=\"72.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"86.0\" y=\"40.0\">Word</text></g> <circle cx=\"138.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"142.0\" y1=\"32.0\" x2=\"142.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Chord": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 540.0 90.0\" width=\"540.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Chord</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 490.0 40.0 L 510.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"440.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"270.0\" y=\"40.0\">/\\[[A-G][b#]?(m|maj|min|dim|aug|sus[24])?[0-9]*\\]/</text></g> <circle cx=\"506.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"510.0\" y1=\"32.0\" x2=\"510.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Word": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 236.0 90.0\" width=\"236.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Word</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 186.0 40.0 L 206.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"136.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"118.0\" y=\"40.0\">/[^\\s\\[\\]]+/</text></g> <circle cx=\"202.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"206.0\" y1=\"32.0\" x2=\"206.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "StringLiteral": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 212.0 90.0\" width=\"212.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">StringLiteral</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 162.0 40.0 L 182.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"112.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"106.0\" y=\"40.0\">/&quot;[^&quot;]*&quot;/</text></g> <circle cx=\"178.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"182.0\" y1=\"32.0\" x2=\"182.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Integer": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 204.0 90.0\" width=\"204.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Integer</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 154.0 40.0 L 174.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"104.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"102.0\" y=\"40.0\">/[0-9]+/</text></g> <circle cx=\"170.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"174.0\" y1=\"32.0\" x2=\"174.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>", "Newline": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 196.0 90.0\" width=\"196.0\" height=\"90.0\" class=\"railroad-diagram light-theme\">\n<defs>\n<style>\n\n.railroad-diagram {\n    background-color: transparent;\n    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n}\n.track-line {\n    fill: none;\n    stroke: #4a5568;\n    stroke-width: 2;\n    stroke-linecap: round;\n    stroke-linejoin: round;\n}\n.bullet-marker {\n    fill: #4a5568;\n}\n.rule-title {\n    font-size: 14px;\n    font-weight: 700;\n    fill: #2d3748;\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n}\n.node-terminal rect {\n    fill: #edf2f7;\n    stroke: #4a5568;\n    stroke-width: 1.5;\n}\n.node-terminal text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 12px;\n    font-weight: 600;\n    fill: #1a202c;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-regex rect {\n    fill: #fefcbf;\n    stroke: #b7791f;\n    stroke-width: 1.5;\n}\n.node-regex text {\n    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    font-size: 11px;\n    font-weight: 600;\n    fill: #744210;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.node-nonterminal rect {\n    fill: #ebf8ff;\n    stroke: #3182ce;\n    stroke-width: 1.5;\n}\n.node-nonterminal text {\n    font-size: 12px;\n    font-weight: 700;\n    fill: #2b6cb0;\n    text-anchor: middle;\n    dominant-baseline: central;\n}\n.dark-theme .track-line { stroke: #a0aec0; }\n.dark-theme .bullet-marker { fill: #a0aec0; }\n.dark-theme .rule-title { fill: #e2e8f0; }\n.dark-theme .node-terminal rect { fill: #2d3748; stroke: #718096; }\n.dark-theme .node-terminal text { fill: #f7fafc; }\n.dark-theme .node-nonterminal rect { fill: #2a4365; stroke: #4299e1; }\n.dark-theme .node-nonterminal text { fill: #bee3f8; }\n.dark-theme .node-regex rect { fill: #5f370e; stroke: #d69e2e; }\n.dark-theme .node-regex text { fill: #fefcbf; }\n\n</style>\n</defs>\n<text x=\"30.0\" y=\"16.0\" class=\"rule-title\">Newline</text>\n<g class=\"tracks\">\n<path d=\"M 30.0 40.0 L 50.0 40.0 M 146.0 40.0 L 166.0 40.0\" class=\"track-line\" />\n</g>\n<g class=\"nodes\">\n<circle cx=\"34.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <g class=\"node-regex\"><rect x=\"50.0\" y=\"24.0\" width=\"96.0\" height=\"32.0\" rx=\"4\" ry=\"4\" /><text x=\"98.0\" y=\"40.0\">/\\r?\\n/</text></g> <circle cx=\"162.0\" cy=\"40.0\" r=\"4\" class=\"bullet-marker\" /> <line x1=\"166.0\" y1=\"32.0\" x2=\"166.0\" y2=\"48.0\" class=\"track-line\" stroke-width=\"2.5\" />\n</g>\n</svg>"};
+        const MERMAID_DAG_SRC = "graph TD\n    %% Style Definitions\n    classDef default fill:#ffffff,stroke:#333333,stroke-width:1px;\n    classDef entry fill:#d1ecf1,stroke:#0c5460,stroke-width:2px;\n    classDef lexer fill:#e2e3e5,stroke:#383d41,stroke-width:1px;\n    classDef error fill:#ffcccc,stroke:#cc0000,stroke-width:2px;\n    classDef warning fill:#fff3cd,stroke:#856404,stroke-width:1px;\n    classDef scc fill:#e8f4f8,stroke:#17a2b8,stroke-dasharray: 5 5;\n\n    Artist[\"Artist (Rank 1)\"]\n    BPM[\"BPM (Rank 1) [Lexer]\"]\n    Chord[\"Chord (Rank 0) [Lexer]\"]\n    ChordLyricPair[\"ChordLyricPair (Rank 1)\"]\n    ChordOnly[\"ChordOnly (Rank 1)\"]\n    Header[\"Header (Rank 2)\"]\n    Integer[\"Integer (Rank 0) [Lexer]\"]\n    Line[\"Line (Rank 2)\"]\n    LyricOnly[\"LyricOnly (Rank 1)\"]\n    Newline[\"Newline (Rank 0) [Lexer]\"]\n    Section[\"Section (Rank 3)\"]\n    SectionName[\"SectionName (Rank 0)\"]\n    Song[\"Song (Rank 4) [Entry]\"]\n    StringLiteral[\"StringLiteral (Rank 0) [Lexer]\"]\n    Title[\"Title (Rank 1)\"]\n    Word[\"Word (Rank 0) [Lexer]\"]\n\n    class BPM lexer;\n    class Chord lexer;\n    class Integer lexer;\n    class Newline lexer;\n    class Song entry;\n    class StringLiteral lexer;\n    class Word lexer;\n\n    Artist --> StringLiteral\n    BPM --> Integer\n    ChordLyricPair --> Chord\n    ChordLyricPair --> Word\n    ChordOnly --> Chord\n    Header --> Artist\n    Header --> BPM\n    Header --> Title\n    Line --> ChordLyricPair\n    Line --> ChordOnly\n    Line --> LyricOnly\n    Line --> Newline\n    LyricOnly --> Word\n    Section --> Line\n    Section --> SectionName\n    Song --> Header\n    Song --> Section\n    Title --> StringLiteral";
+        const DOT_DAG_SRC = "digraph EBNF_Dependency_DAG {\n    rankdir=LR;\n    node [shape=box, style=\"rounded,filled\", fontname=\"Helvetica,Arial,sans-serif\", fillcolor=\"#ffffff\", color=\"#333333\", fontsize=11];\n    edge [color=\"#555555\", arrowsize=0.8, fontname=\"Helvetica,Arial,sans-serif\", fontsize=9];\n\n    // Standalone Rule Nodes\n    \"Artist\" [label=\"Artist\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"BPM\" [label=\"BPM\\n(Rank 1, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n    \"Chord\" [label=\"Chord\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n    \"ChordLyricPair\" [label=\"ChordLyricPair\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"ChordOnly\" [label=\"ChordOnly\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"Header\" [label=\"Header\\n(Rank 2)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"Integer\" [label=\"Integer\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n    \"Line\" [label=\"Line\\n(Rank 2)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"LyricOnly\" [label=\"LyricOnly\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"Newline\" [label=\"Newline\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n    \"Section\" [label=\"Section\\n(Rank 3)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"SectionName\" [label=\"SectionName\\n(Rank 0)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"Song\" [label=\"Song\\n(Entry, Rank 4)\", fillcolor=\"#d1ecf1\", color=\"#0c5460\", penwidth=2];\n    \"StringLiteral\" [label=\"StringLiteral\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n    \"Title\" [label=\"Title\\n(Rank 1)\", fillcolor=\"#ffffff\", color=\"#333333\"];\n    \"Word\" [label=\"Word\\n(Rank 0, Lexer)\", fillcolor=\"#e2e3e5\", color=\"#383d41\"];\n\n    // Dependency Edges\n    \"Artist\" -> \"StringLiteral\";\n    \"BPM\" -> \"Integer\";\n    \"ChordLyricPair\" -> \"Chord\";\n    \"ChordLyricPair\" -> \"Word\";\n    \"ChordOnly\" -> \"Chord\";\n    \"Header\" -> \"Artist\";\n    \"Header\" -> \"BPM\";\n    \"Header\" -> \"Title\";\n    \"Line\" -> \"ChordLyricPair\";\n    \"Line\" -> \"ChordOnly\";\n    \"Line\" -> \"LyricOnly\";\n    \"Line\" -> \"Newline\";\n    \"LyricOnly\" -> \"Word\";\n    \"Section\" -> \"Line\";\n    \"Section\" -> \"SectionName\";\n    \"Song\" -> \"Header\";\n    \"Song\" -> \"Section\";\n    \"Title\" -> \"StringLiteral\";\n}";
+
+        let currentSelectedRule = "Song";
+
+        document.addEventListener('DOMContentLoaded', () => {
+            mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+            renderRuleList();
+            selectRule(currentSelectedRule);
+        });
+
+        function renderRuleList(filterText = '') {
+            const listEl = document.getElementById('ruleList');
+            listEl.innerHTML = '';
+
+            const rules = Object.keys(GRAMMAR.rules || {}).sort();
+            const lowerFilter = filterText.toLowerCase();
+
+            rules.forEach(name => {
+                if (filterText && !name.toLowerCase().includes(lowerFilter)) return;
+
+                const rule = GRAMMAR.rules[name];
+                const li = document.createElement('li');
+                li.className = 'rule-item' + (name === currentSelectedRule ? ' active' : '');
+                li.id = 'rule-item-' + name;
+                li.onclick = () => selectRule(name);
+
+                let badgesHtml = '';
+                // Rank
+                for (const [rank, rList] of Object.entries(AUDIT.strata_layers || {})) {
+                    if (rList.includes(name)) {
+                        badgesHtml += `<span class="badge badge-rank">L${rank}</span>`;
+                        break;
+                    }
+                }
+                if (rule.is_entry || name === AUDIT.entry_rule) badgesHtml += '<span class="badge badge-entry">Entry</span>';
+                if (rule.is_lexer) badgesHtml += '<span class="badge badge-lexer">Lexer</span>';
+                if ((AUDIT.dead_rules || []).includes(name)) badgesHtml += '<span class="badge badge-warning">Dead</span>';
+                if ((AUDIT.diagnostics || []).some(d => d.rule_name === name && d.severity === 'error')) badgesHtml += '<span class="badge badge-error">Err</span>';
+
+                li.innerHTML = `
+                    <span class="rule-item-name">${name}</span>
+                    <div class="rule-item-badges">${badgesHtml}</div>
+                `;
+                listEl.appendChild(li);
+            });
+        }
+
+        document.getElementById('ruleSearch').addEventListener('input', (e) => {
+            renderRuleList(e.target.value);
+        });
+
+        function selectRule(name) {
+            currentSelectedRule = name;
+            document.querySelectorAll('.rule-item').forEach(el => el.classList.remove('active'));
+            const activeEl = document.getElementById('rule-item-' + name);
+            if (activeEl) activeEl.classList.add('active');
+
+            document.getElementById('currentRuleTitle').textContent = 'Rule: ' + name;
+            const container = document.getElementById('railroadContainer');
+            if (RULE_SVGS[name]) {
+                container.innerHTML = RULE_SVGS[name];
+            } else {
+                container.innerHTML = '<div style="color: #94a3b8;">No Railroad diagram available for this rule.</div>';
+            }
+
+            const ruleObj = GRAMMAR.rules ? GRAMMAR.rules[name] : null;
+            document.getElementById('astJsonContainer').textContent = ruleObj ? JSON.stringify(ruleObj, null, 2) : 'Not found';
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+            const activeBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(tabId));
+            if (activeBtn) activeBtn.classList.add('active');
+
+            const content = document.getElementById('tab-' + tabId);
+            if (content) content.classList.add('active');
+        }
+
+        function showAllRailroads() {
+            const container = document.getElementById('railroadContainer');
+            let fullHtml = '<div style="display: flex; flex-direction: column; gap: 32px; width: 100%;">';
+            for (const [name, svg] of Object.entries(RULE_SVGS)) {
+                fullHtml += `<div><div style="font-weight:700; font-family:monospace; margin-bottom:8px; color:#38bdf8;">${name}</div>${svg}</div>`;
+            }
+            fullHtml += '</div>';
+            container.innerHTML = fullHtml;
+            document.getElementById('currentRuleTitle').textContent = 'All Rules in Grammar (' + Object.keys(RULE_SVGS).length + ')';
+        }
+
+        function exportCurrentSvg() {
+            const svgEl = document.querySelector('#railroadContainer svg');
+            if (!svgEl) return;
+            const svgData = new XMLSerializer().serializeToString(svgEl);
+            const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = currentSelectedRule + '_railroad.svg';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function copyMermaidDag() {
+            navigator.clipboard.writeText(MERMAID_DAG_SRC).then(() => alert('Copied Mermaid DAG source to clipboard!'));
+        }
+
+        function copyDotDag() {
+            navigator.clipboard.writeText(DOT_DAG_SRC).then(() => alert('Copied Graphviz DOT source to clipboard!'));
+        }
+
+        function copySource() {
+            const src = document.getElementById('sourceCodeBlock').textContent;
+            navigator.clipboard.writeText(src).then(() => alert('Copied EBNF source to clipboard!'));
+        }
+    </script>
+</body>
+</html>

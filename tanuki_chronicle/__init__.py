@@ -29,6 +29,7 @@ from .logger import (
     set_current_logger,
 )
 from .trace import TraceAnalyzer
+from . import ebnf
 
 __version__ = "0.1.0"
 
@@ -51,4 +52,5 @@ __all__ = [
     "get_current_logger",
     "set_current_logger",
     "TraceAnalyzer",
+    "ebnf",
 ]

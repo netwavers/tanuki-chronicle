@@ -1,0 +1,6 @@
+(* Mutual Indirect Left Recursion Cycle Grammar *)
+@title("Mutual Indirect Left Recursion");
+
+A ::= B | "end_a" ;
+B ::= C | "end_b" ;
+C ::= A | "end_c" ;

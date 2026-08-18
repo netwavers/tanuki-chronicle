@@ -1,0 +1,8 @@
+(* Dead Rule and Dangling Symbol Grammar *)
+@title("Dead Rules and Dangling Symbols");
+
+@entry
+Program ::= Statement ";" ;
+Statement ::= Number ;
+DeadRule ::= "never_used" ;
+Number ::= MissingLexerToken ;

@@ -1,0 +1,5 @@
+(* Nullable-Hidden Direct Left Recursion Grammar *)
+@title("Nullable Hidden Left Recursion");
+
+A ::= [B] A ;
+B ::= "x" ;

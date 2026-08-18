@@ -1,0 +1,32 @@
+(* Lyrics / Chord Score DSL Grammar *)
+@title("Lyrics DSL Grammar");
+@entry
+
+Song ::= Header { Section } ;
+Header ::= Title [ Artist ] [ BPM ] ;
+Title ::= "@title" ":" StringLiteral ";" ;
+Artist ::= "@artist" ":" StringLiteral ";" ;
+BPM ::= "@bpm" ":" Integer ";" ;
+
+Section ::= "[" SectionName "]" { Line } ;
+SectionName ::= "Intro" | "Verse" | "Chorus" | "Bridge" | "Outro" ;
+
+Line ::= { ChordLyricPair | ChordOnly | LyricOnly } Newline ;
+ChordLyricPair ::= Chord Word ;
+ChordOnly ::= Chord ;
+LyricOnly ::= Word ;
+
+@lexer
+Chord ::= /\[[A-G][b#]?(m|maj|min|dim|aug|sus[24])?[0-9]*\]/ ;
+
+@lexer
+Word ::= /[^\s\[\]]+/ ;
+
+@lexer
+StringLiteral ::= /"[^"]*"/ ;
+
+@lexer
+Integer ::= /[0-9]+/ ;
+
+@lexer
+Newline ::= /\r?\n/ ;

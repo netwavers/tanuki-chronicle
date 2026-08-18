@@ -70,11 +70,21 @@ def main() -> None:
     verify_parser = subparsers.add_parser("verify", help="Verify trace integrity and DAG validity")
     verify_parser.add_argument("run_id", help="Run ID")
 
+    # ebnf command
+    ebnf_parser = subparsers.add_parser("ebnf", help="EBNF parser, static grammar auditor, and graph generator")
+    ebnf_parser.add_argument("ebnf_args", nargs=argparse.REMAINDER, help="Arguments passed to EBNF CLI")
+
     args = parser.parse_args()
 
     if not args.command:
         parser.print_help()
         sys.exit(0)
+
+    if args.command == "ebnf":
+        from .ebnf.cli import main as ebnf_main
+        sys.argv = ["tanuki-chronicle ebnf"] + (args.ebnf_args or [])
+        ebnf_main()
+        return
 
     storage = get_storage(
         backend_type=args.storage_type,
