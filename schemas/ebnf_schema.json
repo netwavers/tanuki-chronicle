@@ -1,0 +1,1078 @@
+{
+  "EBNFGrammar": {
+    "$defs": {
+      "ChoiceExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Choice"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "alternatives": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TerminalExpr"
+                },
+                {
+                  "$ref": "#/$defs/NonTerminalExpr"
+                },
+                {
+                  "$ref": "#/$defs/RegexExpr"
+                },
+                {
+                  "$ref": "#/$defs/SequenceExpr"
+                },
+                {
+                  "$ref": "#/$defs/ChoiceExpr"
+                },
+                {
+                  "$ref": "#/$defs/OptionalExpr"
+                },
+                {
+                  "$ref": "#/$defs/RepetitionExpr"
+                },
+                {
+                  "$ref": "#/$defs/GroupExpr"
+                },
+                {
+                  "$ref": "#/$defs/ExceptionExpr"
+                }
+              ]
+            },
+            "title": "Alternatives",
+            "type": "array"
+          }
+        },
+        "title": "ChoiceExpr",
+        "type": "object"
+      },
+      "EBNFNodeType": {
+        "enum": [
+          "Grammar",
+          "Rule",
+          "Choice",
+          "Sequence",
+          "Optional",
+          "Repetition",
+          "Group",
+          "Terminal",
+          "NonTerminal",
+          "Regex",
+          "Exception"
+        ],
+        "title": "EBNFNodeType",
+        "type": "string"
+      },
+      "EBNFRule": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/NonTerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/RegexExpr"
+              },
+              {
+                "$ref": "#/$defs/SequenceExpr"
+              },
+              {
+                "$ref": "#/$defs/ChoiceExpr"
+              },
+              {
+                "$ref": "#/$defs/OptionalExpr"
+              },
+              {
+                "$ref": "#/$defs/RepetitionExpr"
+              },
+              {
+                "$ref": "#/$defs/GroupExpr"
+              },
+              {
+                "$ref": "#/$defs/ExceptionExpr"
+              }
+            ],
+            "title": "Expression"
+          },
+          "annotations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Annotations",
+            "type": "array"
+          },
+          "doc_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doc Comment"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "is_entry": {
+            "default": false,
+            "title": "Is Entry",
+            "type": "boolean"
+          },
+          "is_lexer": {
+            "default": false,
+            "title": "Is Lexer",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "expression"
+        ],
+        "title": "EBNFRule",
+        "type": "object"
+      },
+      "ExceptionExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Exception"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/NonTerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/RegexExpr"
+              },
+              {
+                "$ref": "#/$defs/SequenceExpr"
+              },
+              {
+                "$ref": "#/$defs/ChoiceExpr"
+              },
+              {
+                "$ref": "#/$defs/OptionalExpr"
+              },
+              {
+                "$ref": "#/$defs/RepetitionExpr"
+              },
+              {
+                "$ref": "#/$defs/GroupExpr"
+              },
+              {
+                "$ref": "#/$defs/ExceptionExpr"
+              }
+            ],
+            "title": "Base"
+          },
+          "except": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/NonTerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/RegexExpr"
+              },
+              {
+                "$ref": "#/$defs/SequenceExpr"
+              },
+              {
+                "$ref": "#/$defs/ChoiceExpr"
+              },
+              {
+                "$ref": "#/$defs/OptionalExpr"
+              },
+              {
+                "$ref": "#/$defs/RepetitionExpr"
+              },
+              {
+                "$ref": "#/$defs/GroupExpr"
+              },
+              {
+                "$ref": "#/$defs/ExceptionExpr"
+              }
+            ],
+            "title": "Except"
+          }
+        },
+        "required": [
+          "base",
+          "except"
+        ],
+        "title": "ExceptionExpr",
+        "type": "object"
+      },
+      "GroupExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Group"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "element": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/NonTerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/RegexExpr"
+              },
+              {
+                "$ref": "#/$defs/SequenceExpr"
+              },
+              {
+                "$ref": "#/$defs/ChoiceExpr"
+              },
+              {
+                "$ref": "#/$defs/OptionalExpr"
+              },
+              {
+                "$ref": "#/$defs/RepetitionExpr"
+              },
+              {
+                "$ref": "#/$defs/GroupExpr"
+              },
+              {
+                "$ref": "#/$defs/ExceptionExpr"
+              }
+            ],
+            "title": "Element"
+          }
+        },
+        "required": [
+          "element"
+        ],
+        "title": "GroupExpr",
+        "type": "object"
+      },
+      "NonTerminalExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "NonTerminal"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "rule_name": {
+            "title": "Rule Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_name"
+        ],
+        "title": "NonTerminalExpr",
+        "type": "object"
+      },
+      "OptionalExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Optional"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "element": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/NonTerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/RegexExpr"
+              },
+              {
+                "$ref": "#/$defs/SequenceExpr"
+              },
+              {
+                "$ref": "#/$defs/ChoiceExpr"
+              },
+              {
+                "$ref": "#/$defs/OptionalExpr"
+              },
+              {
+                "$ref": "#/$defs/RepetitionExpr"
+              },
+              {
+                "$ref": "#/$defs/GroupExpr"
+              },
+              {
+                "$ref": "#/$defs/ExceptionExpr"
+              }
+            ],
+            "title": "Element"
+          }
+        },
+        "required": [
+          "element"
+        ],
+        "title": "OptionalExpr",
+        "type": "object"
+      },
+      "RegexExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Regex"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "pattern": {
+            "title": "Pattern",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "title": "RegexExpr",
+        "type": "object"
+      },
+      "RepetitionExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Repetition"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "element": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/NonTerminalExpr"
+              },
+              {
+                "$ref": "#/$defs/RegexExpr"
+              },
+              {
+                "$ref": "#/$defs/SequenceExpr"
+              },
+              {
+                "$ref": "#/$defs/ChoiceExpr"
+              },
+              {
+                "$ref": "#/$defs/OptionalExpr"
+              },
+              {
+                "$ref": "#/$defs/RepetitionExpr"
+              },
+              {
+                "$ref": "#/$defs/GroupExpr"
+              },
+              {
+                "$ref": "#/$defs/ExceptionExpr"
+              }
+            ],
+            "title": "Element"
+          },
+          "min_occurs": {
+            "default": 0,
+            "title": "Min Occurs",
+            "type": "integer"
+          },
+          "max_occurs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Occurs"
+          }
+        },
+        "required": [
+          "element"
+        ],
+        "title": "RepetitionExpr",
+        "type": "object"
+      },
+      "SequenceExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Sequence"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "elements": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TerminalExpr"
+                },
+                {
+                  "$ref": "#/$defs/NonTerminalExpr"
+                },
+                {
+                  "$ref": "#/$defs/RegexExpr"
+                },
+                {
+                  "$ref": "#/$defs/SequenceExpr"
+                },
+                {
+                  "$ref": "#/$defs/ChoiceExpr"
+                },
+                {
+                  "$ref": "#/$defs/OptionalExpr"
+                },
+                {
+                  "$ref": "#/$defs/RepetitionExpr"
+                },
+                {
+                  "$ref": "#/$defs/GroupExpr"
+                },
+                {
+                  "$ref": "#/$defs/ExceptionExpr"
+                }
+              ]
+            },
+            "title": "Elements",
+            "type": "array"
+          }
+        },
+        "title": "SequenceExpr",
+        "type": "object"
+      },
+      "SourceSpan": {
+        "properties": {
+          "start_line": {
+            "description": "1-based start line",
+            "title": "Start Line",
+            "type": "integer"
+          },
+          "start_col": {
+            "description": "1-based start column",
+            "title": "Start Col",
+            "type": "integer"
+          },
+          "end_line": {
+            "description": "1-based end line",
+            "title": "End Line",
+            "type": "integer"
+          },
+          "end_col": {
+            "description": "1-based end column",
+            "title": "End Col",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_line",
+          "start_col",
+          "end_line",
+          "end_col"
+        ],
+        "title": "SourceSpan",
+        "type": "object"
+      },
+      "TerminalExpr": {
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/EBNFNodeType",
+            "default": "Terminal"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nullable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nullable"
+          },
+          "first_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Set"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "is_regex": {
+            "default": false,
+            "title": "Is Regex",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "TerminalExpr",
+        "type": "object"
+      }
+    },
+    "properties": {
+      "title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Title"
+      },
+      "rules": {
+        "additionalProperties": {
+          "$ref": "#/$defs/EBNFRule"
+        },
+        "title": "Rules",
+        "type": "object"
+      },
+      "entry_rule": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Entry Rule"
+      },
+      "directives": {
+        "additionalProperties": true,
+        "title": "Directives",
+        "type": "object"
+      }
+    },
+    "title": "EBNFGrammar",
+    "type": "object"
+  },
+  "GrammarAuditReport": {
+    "$defs": {
+      "DiagnosticSeverity": {
+        "enum": [
+          "error",
+          "warning",
+          "info"
+        ],
+        "title": "DiagnosticSeverity",
+        "type": "string"
+      },
+      "GrammarDiagnostic": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/$defs/DiagnosticSeverity"
+          },
+          "rule_name": {
+            "title": "Rule Name",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "cycle_path": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cycle Path"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "suggested_fix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Suggested Fix"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "rule_name",
+          "message"
+        ],
+        "title": "GrammarDiagnostic",
+        "type": "object"
+      },
+      "SourceSpan": {
+        "properties": {
+          "start_line": {
+            "description": "1-based start line",
+            "title": "Start Line",
+            "type": "integer"
+          },
+          "start_col": {
+            "description": "1-based start column",
+            "title": "Start Col",
+            "type": "integer"
+          },
+          "end_line": {
+            "description": "1-based end line",
+            "title": "End Line",
+            "type": "integer"
+          },
+          "end_col": {
+            "description": "1-based end column",
+            "title": "End Col",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_line",
+          "start_col",
+          "end_line",
+          "end_col"
+        ],
+        "title": "SourceSpan",
+        "type": "object"
+      }
+    },
+    "properties": {
+      "is_valid": {
+        "title": "Is Valid",
+        "type": "boolean"
+      },
+      "rules_count": {
+        "title": "Rules Count",
+        "type": "integer"
+      },
+      "entry_rule": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Entry Rule"
+      },
+      "diagnostics": {
+        "items": {
+          "$ref": "#/$defs/GrammarDiagnostic"
+        },
+        "title": "Diagnostics",
+        "type": "array"
+      },
+      "scc_clusters": {
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": "Scc Clusters",
+        "type": "array"
+      },
+      "strata_layers": {
+        "additionalProperties": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": "Strata Layers",
+        "type": "object"
+      },
+      "dead_rules": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Dead Rules",
+        "type": "array"
+      },
+      "dangling_symbols": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Dangling Symbols",
+        "type": "array"
+      }
+    },
+    "required": [
+      "is_valid",
+      "rules_count"
+    ],
+    "title": "GrammarAuditReport",
+    "type": "object"
+  }
+}
