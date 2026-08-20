@@ -1,8 +1,8 @@
 """
 TANUKI Chronicle (知識と仮説の世界樹システム)
 
-Core data plane and event logging infrastructure for multi-agent workflows,
-causal DAG traces, and Merkle artifact lineage.
+Core data plane, event logging infrastructure, hypothesis world tree,
+deterministic/live replay engine, and REST/SSE dashboard for multi-agent systems.
 """
 
 from .models import (
@@ -13,6 +13,32 @@ from .models import (
     TanukiChronicleEvent,
     ArtifactNode,
     ExecutionTrace,
+    BranchStatus,
+    ReplayMode,
+    ReplayStatus,
+    CausalDiffRecord,
+    HypothesisBranch,
+    ReplaySession,
+    BranchMergeRecord,
+    CausalDiffResponse,
+    CyclicCausalityException,
+    BranchNotFoundException,
+    ForkRequest,
+    MergeStrategy,
+    ArtifactLineageNode,
+    NewsPersona,
+    NewsTopicWeights,
+    TanukiNewsCausalDiff,
+    NewsItem,
+    NewsWorldlineDigest,
+    SemanticCausalDiffReport,
+    TopicWeightsConfig,
+    WorldlineProfile,
+    LCAConfig,
+    WorldlinesConfig,
+    LatestNewsDigestResponse,
+    NewsHistoryItem,
+    NewsHistoryResponse,
 )
 from .cas import CASStore
 from .storage import (
@@ -27,12 +53,29 @@ from .logger import (
     ToolTraceContext,
     get_current_logger,
     set_current_logger,
+    chronicle_run,
+    trace_tool,
+    record_artifact,
+    record_decision,
+    record_failure,
+    stage_transition,
+    agent_invoked,
 )
 from .trace import TraceAnalyzer
+from .tree import ChronicleTree
+from .branch import BranchManager, BranchEngine
+from .replay import ReplayEngine
+from .diff_engine import CausalDiffEngine, DiffEngine
+from .tanuki_news_pipeline import TanukiNewsForkPipeline
+from .server import ChronicleServer
+from .vault import VaultExporter, generate_tanuki_hash
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
+    "ChronicleTree",
+    "VaultExporter",
+    "generate_tanuki_hash",
     "EventStatus",
     "EventType",
     "ToolCallPayload",
@@ -40,6 +83,32 @@ __all__ = [
     "TanukiChronicleEvent",
     "ArtifactNode",
     "ExecutionTrace",
+    "BranchStatus",
+    "ReplayMode",
+    "ReplayStatus",
+    "CausalDiffRecord",
+    "HypothesisBranch",
+    "ReplaySession",
+    "BranchMergeRecord",
+    "CausalDiffResponse",
+    "CyclicCausalityException",
+    "BranchNotFoundException",
+    "ForkRequest",
+    "MergeStrategy",
+    "ArtifactLineageNode",
+    "NewsPersona",
+    "NewsTopicWeights",
+    "TanukiNewsCausalDiff",
+    "NewsItem",
+    "NewsWorldlineDigest",
+    "SemanticCausalDiffReport",
+    "TopicWeightsConfig",
+    "WorldlineProfile",
+    "LCAConfig",
+    "WorldlinesConfig",
+    "LatestNewsDigestResponse",
+    "NewsHistoryItem",
+    "NewsHistoryResponse",
     "CASStore",
     "StorageBackend",
     "JsonlStorageBackend",
@@ -50,5 +119,19 @@ __all__ = [
     "ToolTraceContext",
     "get_current_logger",
     "set_current_logger",
+    "chronicle_run",
+    "trace_tool",
+    "record_artifact",
+    "record_decision",
+    "record_failure",
+    "stage_transition",
+    "agent_invoked",
     "TraceAnalyzer",
+    "BranchManager",
+    "BranchEngine",
+    "ReplayEngine",
+    "CausalDiffEngine",
+    "DiffEngine",
+    "TanukiNewsForkPipeline",
+    "ChronicleServer",
 ]
