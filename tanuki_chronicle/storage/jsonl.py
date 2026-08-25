@@ -1,15 +1,16 @@
 """
 JSON Lines (.jsonl) Append-Only Storage Backend for TANUKI Chronicle.
 
-Stores events in immutable, streamable `.jsonl` files per run:
-`<base_dir>/<run_id>/events.jsonl`
+Stores events in immutable, streamable .jsonl files per run or per-agent shards:
+- Single-writer mode: <base_dir>/<run_id>/events.jsonl
+- Multi-agent sharded mode: <base_dir>/<run_id>/shards/<agent_id>.jsonl
 """
 
 from __future__ import annotations
 import os
 from pathlib import Path
 import threading
-from typing import Any, Dict, Iterator, List, Optional, Union
+from typing import Any, Dict, Iterator, List, Optional, Set, Union
 
 from ..models import TanukiChronicleEvent, ExecutionTrace, EventType
 from .base import StorageBackend
@@ -17,15 +18,20 @@ from .base import StorageBackend
 
 class JsonlStorageBackend(StorageBackend):
     """
-    Append-Only JSON Lines storage backend.
+    Append-Only JSON Lines storage backend with Multi-Agent Sharding support.
     
     Provides high-throughput, low-latency zero-copy streaming event logging
-    with thread-safe file writes.
+    with lock-free concurrent agent writes via per-agent shards.
     """
 
-    def __init__(self, base_dir: Union[str, Path] = ".chronicle/runs"):
+    def __init__(
+        self,
+        base_dir: Union[str, Path] = ".chronicle/runs",
+        default_sharded: bool = False,
+    ):
         self.base_dir = Path(base_dir).resolve()
         self.base_dir.mkdir(parents=True, exist_ok=True)
+        self.default_sharded = default_sharded
         self._lock = threading.Lock()
 
     def _get_run_dir(self, run_id: str) -> Path:
@@ -35,48 +41,101 @@ class JsonlStorageBackend(StorageBackend):
         return run_dir
 
     def _get_events_file(self, run_id: str) -> Path:
-        """Get path to events.jsonl for given run."""
+        """Get path to merged/root events.jsonl for given run."""
         return self._get_run_dir(run_id) / "events.jsonl"
 
-    def append_event(self, event: TanukiChronicleEvent) -> None:
-        """Append a single event to run's events.jsonl."""
-        file_path = self._get_events_file(event.run_id)
+    def _get_shard_file(self, run_id: str, agent_id: str) -> Path:
+        """Get path to agent shard .jsonl for given run and agent."""
+        shards_dir = self._get_run_dir(run_id) / "shards"
+        shards_dir.mkdir(parents=True, exist_ok=True)
+        # Sanitize agent_id for filesystem safety
+        clean_agent_id = agent_id.replace("/", "_").replace("\\", "_")
+        return shards_dir / f"{clean_agent_id}.jsonl"
+
+    def append_event(self, event: TanukiChronicleEvent, shard: Optional[bool] = None) -> None:
+        """
+        Append a single event to run's events.jsonl or agent shard file.
+        """
+        is_sharded = self.default_sharded if shard is None else shard
+        if is_sharded and event.agent_id:
+            file_path = self._get_shard_file(event.run_id, event.agent_id)
+        else:
+            file_path = self._get_events_file(event.run_id)
+
         line = event.to_json_line() + "\n"
         with self._lock:
             with open(file_path, "a", encoding="utf-8") as f:
                 f.write(line)
                 f.flush()
 
-    def append_events(self, events: List[TanukiChronicleEvent]) -> None:
+    def append_events(self, events: List[TanukiChronicleEvent], shard: Optional[bool] = None) -> None:
         """Append multiple events efficiently."""
         if not events:
             return
         
-        # Group by run_id if events span multiple runs
-        runs_map: Dict[str, List[str]] = {}
+        is_sharded = self.default_sharded if shard is None else shard
+
+        target_map: Dict[Path, List[str]] = {}
         for ev in events:
-            runs_map.setdefault(ev.run_id, []).append(ev.to_json_line() + "\n")
+            if is_sharded and ev.agent_id:
+                p = self._get_shard_file(ev.run_id, ev.agent_id)
+            else:
+                p = self._get_events_file(ev.run_id)
+            target_map.setdefault(p, []).append(ev.to_json_line() + "\n")
 
         with self._lock:
-            for r_id, lines in runs_map.items():
-                file_path = self._get_events_file(r_id)
+            for file_path, lines in target_map.items():
                 with open(file_path, "a", encoding="utf-8") as f:
                     f.writelines(lines)
                     f.flush()
 
     def _iter_events(self, run_id: str) -> Iterator[TanukiChronicleEvent]:
-        """Iterate over events in a single run's events.jsonl."""
-        file_path = self._get_events_file(run_id)
-        if not file_path.exists():
+        """
+        Iterate over events across merged events.jsonl and all agent shards,
+        deduplicating by event_id and ordering chronologically.
+        """
+        run_dir = self.base_dir / run_id
+        if not run_dir.exists() or not run_dir.is_dir():
             return
-        with open(file_path, "r", encoding="utf-8") as f:
-            for line in f:
-                line_str = line.strip()
-                if line_str:
-                    try:
-                        yield TanukiChronicleEvent.from_json_line(line_str)
-                    except Exception:
-                        continue
+
+        seen_ids: Set[str] = set()
+        collected_events: List[TanukiChronicleEvent] = []
+
+        # Read root events.jsonl if present
+        root_file = run_dir / "events.jsonl"
+        if root_file.exists():
+            with open(root_file, "r", encoding="utf-8") as f:
+                for line in f:
+                    line_str = line.strip()
+                    if line_str:
+                        try:
+                            ev = TanukiChronicleEvent.from_json_line(line_str)
+                            if ev.event_id not in seen_ids:
+                                seen_ids.add(ev.event_id)
+                                collected_events.append(ev)
+                        except Exception:
+                            continue
+
+        # Read agent shard files if present
+        shards_dir = run_dir / "shards"
+        if shards_dir.exists() and shards_dir.is_dir():
+            for shard_file in sorted(shards_dir.glob("*.jsonl")):
+                with open(shard_file, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line_str = line.strip()
+                        if line_str:
+                            try:
+                                ev = TanukiChronicleEvent.from_json_line(line_str)
+                                if ev.event_id not in seen_ids:
+                                    seen_ids.add(ev.event_id)
+                                    collected_events.append(ev)
+                            except Exception:
+                                continue
+
+        # Sort chronologically by timestamp
+        collected_events.sort(key=lambda e: e.timestamp)
+        for ev in collected_events:
+            yield ev
 
     def get_event(self, event_id: str) -> Optional[TanukiChronicleEvent]:
         """Search for an event by ID across runs."""
@@ -128,6 +187,7 @@ class JsonlStorageBackend(StorageBackend):
             return []
         runs = []
         for entry in self.base_dir.iterdir():
-            if entry.is_dir() and (entry / "events.jsonl").exists():
-                runs.append(entry.name)
+            if entry.is_dir():
+                if (entry / "events.jsonl").exists() or (entry / "shards").exists():
+                    runs.append(entry.name)
         return sorted(runs)

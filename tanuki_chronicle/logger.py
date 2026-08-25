@@ -1,8 +1,9 @@
 """
-Low-Invasive Event Logger & Trace API for TANUKI Chronicle.
+Low-Invasive Event Logger & Trace API for TANUKI Chronicle (v0.2).
 
-Provides clean, ergonomic APIs for recording workflow events, tool call spans,
-artifact lineage (CAS), and hypothesis branching.
+Provides clean, ergonomic APIs for recording workflow events, OpenTelemetry-compatible
+span hierarchies, tool call idempotency, artifact lineage (CAS / artifact_superseded),
+and hypothesis branching.
 """
 
 from __future__ import annotations
@@ -15,8 +16,10 @@ import uuid
 from .cas import CASStore
 from .models import (
     ArtifactNode,
+    EdgeRecord,
     EventStatus,
     EventType,
+    SpanRecord,
     TanukiChronicleEvent,
     ToolCallPayload,
     WorldTreeContext,
@@ -48,14 +51,18 @@ class ToolTraceContext:
         arguments: Optional[Dict[str, Any]],
         input_artifact_ids: Optional[List[str]],
         parent_event_ids: Optional[List[str]],
+        invocation_id: Optional[str] = None,
         call_id: Optional[str] = None,
+        span_id: Optional[str] = None,
     ):
         self.logger = logger
         self.tool_name = tool_name
         self.arguments = arguments or {}
         self.input_artifact_ids = list(input_artifact_ids or [])
         self.parent_event_ids = list(parent_event_ids or [])
-        self.call_id = call_id or str(uuid.uuid4())
+        self.invocation_id = invocation_id or str(uuid.uuid4())
+        self.call_id = call_id or self.invocation_id
+        self.span_id = span_id or logger.current_span_id
         
         self.result_summary: Optional[str] = None
         self.output_artifact_ids: List[str] = []
@@ -86,21 +93,27 @@ class ToolTraceContext:
         self.error = error_message
         self.status = EventStatus.FAILURE
 
+    def skip(self, reason: str = "Duplicate invocation skipped") -> None:
+        """Mark tool execution as skipped (idempotent deduplication)."""
+        self.status = EventStatus.SKIPPED
+        self.result_summary = reason
+
     def __enter__(self) -> ToolTraceContext:
         self._start_perf_time = time.perf_counter()
-        # Record start event
         start_payload = ToolCallPayload(
             tool_name=self.tool_name,
+            invocation_id=self.invocation_id,
             call_id=self.call_id,
             arguments=self.arguments,
         )
         self.start_event = self.logger.record_event(
             event_type=EventType.TOOL_CALL_STARTED,
             status=EventStatus.IN_PROGRESS,
+            span_id=self.span_id,
             parent_event_ids=self.parent_event_ids if self.parent_event_ids else None,
             input_artifact_ids=self.input_artifact_ids,
             tool_call=start_payload,
-            metadata={"call_id": self.call_id},
+            metadata={"invocation_id": self.invocation_id, "call_id": self.call_id},
         )
         return self
 
@@ -113,6 +126,7 @@ class ToolTraceContext:
 
         comp_payload = ToolCallPayload(
             tool_name=self.tool_name,
+            invocation_id=self.invocation_id,
             call_id=self.call_id,
             arguments=self.arguments,
             result_summary=self.result_summary,
@@ -121,22 +135,69 @@ class ToolTraceContext:
         )
 
         parents = [self.start_event.event_id] if self.start_event else []
+        observed_hashes = (
+            {self.start_event.event_id: self.start_event.event_cid}
+            if (self.start_event and self.start_event.event_cid)
+            else {}
+        )
+
         self.completion_event = self.logger.record_event(
             event_type=EventType.TOOL_CALL_COMPLETED,
             status=self.status,
+            span_id=self.span_id,
             parent_event_ids=parents,
+            observed_parent_hashes=observed_hashes,
             input_artifact_ids=self.input_artifact_ids,
             output_artifact_ids=self.output_artifact_ids,
             tool_call=comp_payload,
             metadata=self.metadata,
         )
-        # Propagate exception
+        return False
+
+
+class SpanContextManager:
+    """Context manager for executing within a named Span."""
+
+    def __init__(
+        self,
+        logger: ChronicleLogger,
+        name: str,
+        parent_span_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ):
+        self.logger = logger
+        self.name = name
+        self.parent_span_id = parent_span_id
+        self.metadata = metadata or {}
+        self.span_record: Optional[SpanRecord] = None
+        self._prev_span_id: Optional[str] = None
+
+    def __enter__(self) -> SpanRecord:
+        self._prev_span_id = self.logger.current_span_id
+        parent_id = self.parent_span_id or self._prev_span_id
+        self.span_record = self.logger.start_span(
+            name=self.name,
+            parent_span_id=parent_id,
+            metadata=self.metadata,
+        )
+        self.logger.current_span_id = self.span_record.span_id
+        return self.span_record
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        status = EventStatus.FAILURE if exc_val is not None else EventStatus.SUCCESS
+        if self.span_record:
+            self.logger.end_span(
+                span_id=self.span_record.span_id,
+                status=status,
+                metadata={"error": str(exc_val)} if exc_val else None,
+            )
+        self.logger.current_span_id = self._prev_span_id
         return False
 
 
 class ChronicleLogger:
     """
-    High-level, low-invasive event logger for TANUKI Chronicle.
+    High-level, low-invasive event logger for TANUKI Chronicle (v0.2).
     """
 
     def __init__(
@@ -148,17 +209,24 @@ class ChronicleLogger:
         storage: Optional[StorageBackend] = None,
         cas: Optional[CASStore] = None,
         auto_link_parents: bool = True,
+        sharded_storage: bool = False,
     ):
         self.run_id = run_id
         self.stage_id = stage_id
         self.agent_id = agent_id
         self.agent_name = agent_name
-        self.storage = storage or JsonlStorageBackend()
+        self.storage = storage or JsonlStorageBackend(default_sharded=sharded_storage)
         self.cas = cas or CASStore()
         self.auto_link_parents = auto_link_parents
+        self.sharded_storage = sharded_storage
         
-        self.last_event_id: Optional[str] = None
-        self._active_parent_ids: List[str] = []
+        self.last_event: Optional[TanukiChronicleEvent] = None
+        self.current_span_id: Optional[str] = None
+        self._spans: Dict[str, SpanRecord] = {}
+
+    @property
+    def last_event_id(self) -> Optional[str]:
+        return self.last_event.event_id if self.last_event else None
 
     def set_stage(self, stage_id: Union[str, int]) -> None:
         """Update current stage index or identifier."""
@@ -170,29 +238,103 @@ class ChronicleLogger:
         if agent_name:
             self.agent_name = agent_name
 
+    def span(
+        self,
+        name: str,
+        parent_span_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> SpanContextManager:
+        """Create a Span context manager for hierarchical execution tracing."""
+        return SpanContextManager(
+            logger=self,
+            name=name,
+            parent_span_id=parent_span_id,
+            metadata=metadata,
+        )
+
+    def start_span(
+        self,
+        name: str,
+        parent_span_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> SpanRecord:
+        """Start a new execution span and record a `span_started` event."""
+        span_id = str(uuid.uuid4())
+        record = SpanRecord(
+            span_id=span_id,
+            parent_span_id=parent_span_id,
+            run_id=self.run_id,
+            stage_id=self.stage_id,
+            agent_id=self.agent_id,
+            name=name,
+            start_time=datetime.now(timezone.utc).isoformat(),
+            status=EventStatus.IN_PROGRESS,
+            metadata=metadata or {},
+        )
+        self._spans[span_id] = record
+
+        self.record_event(
+            event_type=EventType.SPAN_STARTED,
+            status=EventStatus.IN_PROGRESS,
+            span_id=span_id,
+            parent_span_id=parent_span_id,
+            metadata={"span_name": name, **(metadata or {})},
+        )
+        return record
+
+    def end_span(
+        self,
+        span_id: str,
+        status: EventStatus = EventStatus.SUCCESS,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Optional[TanukiChronicleEvent]:
+        """End an active execution span and record a `span_completed` event."""
+        if span_id in self._spans:
+            record = self._spans[span_id]
+            record.end_time = datetime.now(timezone.utc).isoformat()
+            record.status = status
+            if metadata:
+                record.metadata.update(metadata)
+
+        ev = self.record_event(
+            event_type=EventType.SPAN_COMPLETED,
+            status=status,
+            span_id=span_id,
+            metadata=metadata or {},
+        )
+        return ev
+
     def record_event(
         self,
         event_type: Union[EventType, str],
         status: EventStatus = EventStatus.SUCCESS,
+        span_id: Optional[str] = None,
+        parent_span_id: Optional[str] = None,
         parent_event_ids: Optional[List[str]] = None,
+        observed_parent_hashes: Optional[Dict[str, str]] = None,
         input_artifact_ids: Optional[List[str]] = None,
         output_artifact_ids: Optional[List[str]] = None,
+        superseded_artifact_id: Optional[str] = None,
         tool_call: Optional[ToolCallPayload] = None,
         world_tree: Optional[WorldTreeContext] = None,
         metadata: Optional[Dict[str, Any]] = None,
         event_id: Optional[str] = None,
         timestamp: Optional[str] = None,
+        shard: Optional[bool] = None,
     ) -> TanukiChronicleEvent:
         """
-        Record a generic Chronicle event. Automatically links parent DAG if enabled.
+        Record a generic Chronicle event with automatic CID calculation and Causal linkage.
         """
         ev_type = event_type if isinstance(event_type, EventType) else EventType(event_type)
 
-        # Determine causal parents
+        # Resolve causal parents and observed parent hashes
+        resolved_observed_hashes: Dict[str, str] = dict(observed_parent_hashes or {})
         if parent_event_ids is not None:
             resolved_parents = list(parent_event_ids)
-        elif self.auto_link_parents and self.last_event_id:
-            resolved_parents = [self.last_event_id]
+        elif self.auto_link_parents and self.last_event:
+            resolved_parents = [self.last_event.event_id]
+            if self.last_event.event_cid and self.last_event.event_id not in resolved_observed_hashes:
+                resolved_observed_hashes[self.last_event.event_id] = self.last_event.event_cid
         else:
             resolved_parents = []
 
@@ -200,21 +342,29 @@ class ChronicleLogger:
             event_id=event_id or str(uuid.uuid4()),
             run_id=self.run_id,
             stage_id=self.stage_id,
+            span_id=span_id or self.current_span_id,
+            parent_span_id=parent_span_id,
             agent_id=self.agent_id,
             agent_name=self.agent_name,
             parent_event_ids=resolved_parents,
+            observed_parent_hashes=resolved_observed_hashes,
             event_type=ev_type,
             timestamp=timestamp or datetime.now(timezone.utc).isoformat(),
             input_artifact_ids=input_artifact_ids or [],
             output_artifact_ids=output_artifact_ids or [],
+            superseded_artifact_id=superseded_artifact_id,
             tool_call=tool_call,
             status=status,
             world_tree=world_tree,
             metadata=metadata or {},
         )
 
-        self.storage.append_event(ev)
-        self.last_event_id = ev.event_id
+        if isinstance(self.storage, JsonlStorageBackend):
+            self.storage.append_event(ev, shard=shard)
+        else:
+            self.storage.append_event(ev)
+
+        self.last_event = ev
         return ev
 
     def task_init(
@@ -301,16 +451,20 @@ class ChronicleLogger:
         arguments: Optional[Dict[str, Any]] = None,
         input_artifact_ids: Optional[List[str]] = None,
         parent_event_ids: Optional[List[str]] = None,
+        invocation_id: Optional[str] = None,
         call_id: Optional[str] = None,
+        span_id: Optional[str] = None,
     ) -> ToolTraceContext:
-        """Context manager to measure and log tool call execution spans."""
+        """Context manager to measure and log tool call execution spans with idempotency."""
         return ToolTraceContext(
             logger=self,
             tool_name=tool_name,
             arguments=arguments,
             input_artifact_ids=input_artifact_ids,
             parent_event_ids=parent_event_ids,
+            invocation_id=invocation_id,
             call_id=call_id,
+            span_id=span_id or self.current_span_id,
         )
 
     def record_artifact(
@@ -326,7 +480,6 @@ class ChronicleLogger:
         Store artifact content in Content-Addressable Storage (CAS), compute
         SHA-256 Merkle hash, and log an `artifact_created` event.
         """
-        # Determine extension
         extension = ext or ("md" if mime_type == "text/markdown" else "bin")
         if isinstance(content, str):
             content_hash, file_path = self.cas.store_text(content, ext=extension)
@@ -335,10 +488,8 @@ class ChronicleLogger:
             content_hash, file_path = self.cas.store_bytes(content, ext=extension)
             size_bytes = len(content)
 
-        # Artifact ID defaults to CAS hash URI: tanuki://artifact/<content_hash>
         artifact_id = f"tanuki://artifact/{content_hash}"
         
-        # Log event first to obtain event_id
         ev = self.record_event(
             event_type=EventType.ARTIFACT_CREATED,
             status=EventStatus.SUCCESS,
@@ -357,6 +508,63 @@ class ChronicleLogger:
             created_at=ev.timestamp,
             created_by_event_id=ev.event_id,
             derived_from_artifact_ids=list(input_artifact_ids or []),
+            metadata=metadata or {},
+        )
+
+        return node, ev
+
+    def supersede_artifact(
+        self,
+        old_artifact_id: str,
+        new_name: str,
+        new_content: Union[str, bytes],
+        mime_type: str = "text/markdown",
+        input_artifact_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        ext: Optional[str] = None,
+    ) -> Tuple[ArtifactNode, TanukiChronicleEvent]:
+        """
+        Immutably supersede an existing artifact with a new CAS content node.
+        Replaces destructive `artifact_updated` with verifiable `artifact_superseded`.
+        """
+        extension = ext or ("md" if mime_type == "text/markdown" else "bin")
+        if isinstance(new_content, str):
+            content_hash, file_path = self.cas.store_text(new_content, ext=extension)
+            size_bytes = len(new_content.encode("utf-8"))
+        else:
+            content_hash, file_path = self.cas.store_bytes(new_content, ext=extension)
+            size_bytes = len(new_content)
+
+        new_artifact_id = f"tanuki://artifact/{content_hash}"
+        all_inputs = list(input_artifact_ids or [])
+        if old_artifact_id not in all_inputs:
+            all_inputs.append(old_artifact_id)
+
+        ev = self.record_event(
+            event_type=EventType.ARTIFACT_SUPERSEDED,
+            status=EventStatus.SUCCESS,
+            input_artifact_ids=all_inputs,
+            output_artifact_ids=[new_artifact_id],
+            superseded_artifact_id=old_artifact_id,
+            metadata={
+                "artifact_name": new_name,
+                "content_hash": content_hash,
+                "superseded_id": old_artifact_id,
+                "mime_type": mime_type,
+            },
+        )
+
+        node = ArtifactNode(
+            artifact_id=new_artifact_id,
+            content_hash=content_hash,
+            uri=str(file_path),
+            name=new_name,
+            mime_type=mime_type,
+            size_bytes=size_bytes,
+            created_at=ev.timestamp,
+            created_by_event_id=ev.event_id,
+            derived_from_artifact_ids=all_inputs,
+            superseded_artifact_id=old_artifact_id,
             metadata=metadata or {},
         )
 
@@ -386,10 +594,11 @@ class ChronicleLogger:
         self,
         branch_id: str,
         merged_parent_event_ids: List[str],
+        observed_parent_hashes: Optional[Dict[str, str]] = None,
         summary: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> TanukiChronicleEvent:
-        """Record merging of parallel hypothesis branches (Multi-parent Fan-in)."""
+        """Record merging of parallel hypothesis branches with verified causal proofs."""
         wt = WorldTreeContext(branch_id=branch_id)
         meta = {"merge_summary": summary} if summary else {}
         if metadata:
@@ -398,6 +607,7 @@ class ChronicleLogger:
             event_type=EventType.BRANCH_MERGED,
             status=EventStatus.SUCCESS,
             parent_event_ids=merged_parent_event_ids,
+            observed_parent_hashes=observed_parent_hashes,
             world_tree=wt,
             metadata=meta,
         )
@@ -409,9 +619,7 @@ class ChronicleLogger:
         event_type: EventType = EventType.FAILURE_CAPTURED,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> TanukiChronicleEvent:
-        """
-        Record a failure or hypothesis falsification as reusable knowledge.
-        """
+        """Record a failure or hypothesis falsification as reusable knowledge."""
         wt = WorldTreeContext(falsification_note=falsification_note) if falsification_note else None
         meta = {"error": error}
         if metadata:
