@@ -5,11 +5,19 @@ Base storage interfaces for TANUKI Chronicle.
 from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Union
-from ..models import TanukiChronicleEvent, ExecutionTrace, EventType
+from ..models import (
+    TanukiChronicleEvent,
+    ExecutionTrace,
+    EventType,
+    HypothesisBranch,
+    BranchStatus,
+    ReplaySession,
+    BranchMergeRecord,
+)
 
 
 class StorageBackend(ABC):
-    """Abstract interface for Chronicle event storage backends."""
+    """Abstract interface for Chronicle event & world tree storage backends."""
 
     @abstractmethod
     def append_event(self, event: TanukiChronicleEvent) -> None:
@@ -46,6 +54,58 @@ class StorageBackend(ABC):
     @abstractmethod
     def list_runs(self) -> List[str]:
         """List all known run IDs."""
+        pass
+
+    # Branch Management Operations
+    @abstractmethod
+    def create_branch(self, branch: HypothesisBranch) -> None:
+        """Persist a new hypothesis branch."""
+        pass
+
+    @abstractmethod
+    def update_branch(self, branch: HypothesisBranch) -> None:
+        """Update an existing branch record."""
+        pass
+
+    @abstractmethod
+    def get_branch(self, branch_id: str) -> Optional[HypothesisBranch]:
+        """Retrieve a hypothesis branch by ID."""
+        pass
+
+    @abstractmethod
+    def list_branches(
+        self,
+        run_id: Optional[str] = None,
+        status: Optional[Union[BranchStatus, str]] = None,
+    ) -> List[HypothesisBranch]:
+        """List hypothesis branches matching filters."""
+        pass
+
+    # Replay Session Operations
+    @abstractmethod
+    def create_replay_session(self, session: ReplaySession) -> None:
+        """Persist a new replay session."""
+        pass
+
+    @abstractmethod
+    def update_replay_session(self, session: ReplaySession) -> None:
+        """Update an existing replay session."""
+        pass
+
+    @abstractmethod
+    def get_replay_session(self, session_id: str) -> Optional[ReplaySession]:
+        """Retrieve a replay session by ID."""
+        pass
+
+    # Branch Merge History Operations
+    @abstractmethod
+    def record_branch_merge(self, merge_record: BranchMergeRecord) -> None:
+        """Record a branch merge operation."""
+        pass
+
+    @abstractmethod
+    def list_branch_merges(self, run_id: Optional[str] = None) -> List[BranchMergeRecord]:
+        """List recorded branch merges."""
         pass
 
     def close(self) -> None:

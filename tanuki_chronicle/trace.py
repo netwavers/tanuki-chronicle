@@ -166,3 +166,9 @@ class TraceAnalyzer:
             )
 
         return "\n".join(lines)
+
+    def dump_lineage_tree(self, artifact_id: Optional[str] = None) -> str:
+        """Render artifact lineage tree in text format using ChronicleTree."""
+        from .tree import ChronicleTree
+        tree = ChronicleTree(self.trace)
+        return tree.render_text(artifact_id)

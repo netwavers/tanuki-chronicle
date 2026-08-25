@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tanuki.local/schemas/chronicle/branch_schema.json",
+  "title": "TanukiChronicleBranchSchema",
+  "description": "JSON Schema specification for HypothesisBranch, ReplaySession, and CausalDiff in TANUKI Chronicle World Tree.",
+  "type": "object",
+  "definitions": {
+    "BranchStatus": {
+      "type": "string",
+      "enum": ["active", "converged", "falsified", "merged", "abandoned"]
+    },
+    "ReplayMode": {
+      "type": "string",
+      "enum": ["virtual_deterministic", "live_divergence"]
+    },
+    "ReplayStatus": {
+      "type": "string",
+      "enum": ["initialized", "playing", "paused", "completed", "aborted"]
+    },
+    "CausalDiffRecord": {
+      "type": "object",
+      "properties": {
+        "modified_params": {
+          "type": "object"
+        },
+        "injected_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "overridden_tool_call": {
+          "type": ["object", "null"]
+        },
+        "reason": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "HypothesisBranch": {
+      "type": "object",
+      "required": [
+        "branch_id",
+        "run_id",
+        "fork_point_event_id",
+        "fork_point_timestamp",
+        "hypothesis_label",
+        "created_by_agent_id",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "branch_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "parent_branch_id": { "type": ["string", "null"] },
+        "fork_point_event_id": { "type": "string" },
+        "fork_point_timestamp": { "type": "string", "format": "date-time" },
+        "hypothesis_label": { "type": "string" },
+        "hypothesis_details": { "type": ["string", "null"] },
+        "causal_diff": { "$ref": "#/definitions/CausalDiffRecord" },
+        "status": { "$ref": "#/definitions/BranchStatus" },
+        "falsification_evidence": { "type": ["string", "null"] },
+        "head_event_id": { "type": ["string", "null"] },
+        "merkle_root_hash": { "type": ["string", "null"] },
+        "created_by_agent_id": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
+        "metadata": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "ReplaySession": {
+      "type": "object",
+      "required": [
+        "replay_session_id",
+        "source_run_id",
+        "source_branch_id",
+        "start_event_id",
+        "current_event_id",
+        "mode",
+        "status",
+        "created_at"
+      ],
+      "properties": {
+        "replay_session_id": { "type": "string" },
+        "source_run_id": { "type": "string" },
+        "source_branch_id": { "type": "string" },
+        "start_event_id": { "type": "string" },
+        "target_event_id": { "type": ["string", "null"] },
+        "current_event_id": { "type": "string" },
+        "mode": { "$ref": "#/definitions/ReplayMode" },
+        "step_delay_ms": { "type": "number" },
+        "status": { "$ref": "#/definitions/ReplayStatus" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": true
+    },
+    "BranchMergeRecord": {
+      "type": "object",
+      "required": [
+        "merge_id",
+        "source_branch_id",
+        "target_branch_id",
+        "merge_event_id",
+        "strategy",
+        "rationale",
+        "reviewed_by_agent_id",
+        "created_at"
+      ],
+      "properties": {
+        "merge_id": { "type": "string" },
+        "source_branch_id": { "type": "string" },
+        "target_branch_id": { "type": "string" },
+        "merge_event_id": { "type": "string" },
+        "strategy": { "type": "string" },
+        "rationale": { "type": "string" },
+        "reviewed_by_agent_id": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": true
+    }
+  }
+}
