@@ -973,10 +973,14 @@ class TanukiNewsForkPipeline:
                 os.replace(str(tmp_beta), str(target_beta))
             except Exception as e:
                 # Rollback shadow files on error
-                if tmp_alpha.exists():
+                try:
                     tmp_alpha.unlink(missing_ok=True)
-                if tmp_beta.exists():
+                except Exception:
+                    pass
+                try:
                     tmp_beta.unlink(missing_ok=True)
+                except Exception:
+                    pass
                 raise RuntimeError(f"2PC Shadow Swap commit failed: {e}") from e
 
         # ----------------------------------------------------------------------
